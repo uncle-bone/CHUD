@@ -1,4 +1,4 @@
--- WildCHUD 0.2.5. One display that follows your class and your spec.
+-- WildCHUD 0.2.6. One display that follows your class and your spec.
 -- WildCHUD is an edited copy of CHUD 0.1.15. Original code and art: LimJahey1337; see NOTICE.txt.
 -- (c) 2026 LimJahey1337, all rights reserved (see NOTICE.txt).
 -- WildCHUD's core (2026-10-23 [B]): the framework every class HUD shares, cut out of Priest HUD 0.1.1 so that one fix
@@ -56,7 +56,7 @@
 --   (/wchud is short for /chud)
 
 local ADDON, ns = ...
-local VERSION = "0.2.5"
+local VERSION = "0.2.6"
 local _, CLASS = UnitClass("player")
 local C = ns and ns.classes and ns.classes[CLASS]   -- the class's file (Classes\*.lua): what its specs show
 if not C then return end
@@ -64,7 +64,7 @@ if not C then return end
 -- two HUDs
 if C.standalone and C_AddOns and C_AddOns.IsAddOnLoaded and C_AddOns.IsAddOnLoaded(C.standalone) then return end
 
-local defaults = { x = 0, y = -140, scale = 1.3, locked = true, shown = true, theme = "wild", gap = 6, mirrors = true, showAlways = true, nametags = true, nameSize = 7, opacity = 1, spec = "auto", overlay = true, side = true, comboStyle = "bar" }   -- Druid HUD 2.4.6's, less its druid settings; 0.2.0: spec; 0.1.3: overlay (Clearcasting); personal: side (extra bar), comboStyle (combo row look)
+local defaults = { x = 0, y = -140, scale = 1.3, locked = true, shown = true, theme = "wild", gap = 6, mirrors = true, showAlways = true, nametags = true, nameSize = 7, opacity = 1, spec = "auto", overlay = true, side = true, comboStyle = "bar", minimap = true }   -- Druid HUD 2.4.6's, less its druid settings; 0.2.0: spec; 0.1.3: overlay (Clearcasting); personal: side (extra bar), comboStyle (combo row look)
 -- WildCHUD 0.1.0 (Druid, 2026-10-23 [B]): Druid HUD's own settings for a class file that switches its pieces on: the
 -- Caster HUD pick (healer, balance) in place of the spec (C.forms), the floating combo points (C.pips)
 if C.forms then defaults.spec, defaults.healer, defaults.balance = nil, "auto", "auto" end
@@ -3473,8 +3473,13 @@ end
 
 local manaHost -- the bar currently showing mana, or nil
 local function hideSpark() spark:Hide(); sparkCore:Hide() end
+local function stopSparkDrive()
+  if hud.sparkDriving then hud.sparkDriving = false; hud:SetScript("OnUpdate", nil) end
+end
 local function drawSpark()
-  if not manaHost or not manaHost:IsShown() then hideSpark(); return end
+  if not manaHost or not manaHost:IsShown() or not db or not db.shown or (hud:GetAlpha() or 1) <= 0.01 then
+    hideSpark(); stopSparkDrive(); return
+  end
   local now = GetTime()
   local frac, r, g, b
   if regen.fsrAt and now - regen.fsrAt < 5 then
@@ -3482,11 +3487,12 @@ local function drawSpark()
   elseif regen.ticking and regen.gainAt and now - regen.gainAt < 10 then
     local m, mx = readMana()
     m, mx = plain(m), plain(mx)
-    if m and mx and m >= mx then hideSpark(); return end
+    if m and mx and m >= mx then hideSpark(); stopSparkDrive(); return end
     frac, r, g, b = ((now - regen.gainAt) % 2) / 2, 1, 1, 1
   else
-    hideSpark(); return
+    hideSpark(); stopSparkDrive(); return
   end
+  if not hud.sparkDriving then hud.sparkDriving = true; hud:SetScript("OnUpdate", drawSpark) end
   spark:ClearAllPoints()
   spark:SetPoint("CENTER", manaHost, "LEFT", frac * manaHost:GetWidth(), 0)
   spark:SetHeight(manaHost:GetHeight() * 2)
@@ -5013,6 +5019,7 @@ local function update()
   -- something that does nothing doesnt need to be honored" - its command went with it.
   warnText:SetText(table.concat(warnings, "   "))
   if not inCombat and hud.ensureClicks then hud.ensureClicks() end   -- personal addition: place/arm the click buttons for every form
+  drawSpark()
 end
 hud.doUpdate = update
 
@@ -5539,11 +5546,21 @@ hud.fade.f:RegisterEvent("PLAYER_LOGIN")
 hud.fade.f:RegisterEvent("PLAYER_STARTED_MOVING")
 hud.fade.f:RegisterEvent("PLAYER_STOPPED_MOVING")
 local function fadeTick(self, dt)
+  if not db then return end
   local F, now = hud.fade, GetTime()
-  -- QuietHUD can be switched on or off while playing; auto follows it at once
-  local on = F.wanted()
-  if on ~= F.on then F.on, F.k, F.last = on, 1, now; if db then hud.applyShown(hud.testing) end end
-  if not on then return end
+  -- QuietHUD can be switched on or off while playing; auto follows it. While the fade is off, check only
+  -- once a second instead of every frame (WildCHUD 0.2.6).
+  if not F.on then
+    if F.nextCheck and now < F.nextCheck then return end
+    F.nextCheck = now + 1
+    if not F.wanted() then return end
+    F.on, F.k, F.last, F.nextCheck = true, 1, now, nil
+    hud.applyShown(hud.testing)
+  elseif not F.wanted() then
+    F.on, F.k, F.last, F.nextCheck = false, 1, now, now + 1
+    hud.applyShown(hud.testing)
+    return
+  end
   if hud.inCombat or F.moving or UnitExists("target") then F.last = now end
   local want = (now - F.last < F.qnum("linger", 4, 0, 60)) and 1 or 0
   if F.k ~= want then
@@ -5559,8 +5576,9 @@ end
 function hud.fade.refresh()
   local F = hud.fade
   F.on = F.wanted()
-  F.k, F.last = 1, GetTime()
-  F.f:SetScript("OnUpdate", fadeTick)
+  F.k, F.last, F.nextCheck = 1, GetTime(), nil
+  if db and db.shown and db.idleFade ~= false then F.f:SetScript("OnUpdate", fadeTick)
+  else F.f:SetScript("OnUpdate", nil) end
   if db then hud.applyShown(hud.testing) end
 end
 function hud.fade.event(_, event)
@@ -7243,6 +7261,267 @@ function S.import(code)
   return true
 end
 
+-- WildCHUD 0.2.6: full settings backup and restore. Unlike the layout codes above, this saves every saved
+-- WildCHUD setting for every class, plus the bundled SpellActivationOverlay options. The format is a small
+-- JSON-like tree with a checksum, parsed without loadstring, so a pasted code cannot run Lua code.
+function S.backup()
+  local skip = { auraIDs = true, stacksSeen = true, [hud.CC_SEEN] = true, __chudCopied = true }
+  for _, k in pairs(C.STACKS_SEEN_KEY or {}) do skip[k] = true end
+  local function esc(str)
+    return '"' .. str:gsub('[%z\1-\31\\"]', function(ch)
+      if ch == '"' then return '\\"'
+      elseif ch == '\\' then return '\\\\'
+      elseif ch == '\n' then return '\\n'
+      elseif ch == '\r' then return '\\r'
+      elseif ch == '\t' then return '\\t'
+      else return ('\\u%04x'):format(ch:byte()) end
+    end) .. '"'
+  end
+  local function enc(v, depth)
+    local tv = type(v)
+    if tv == 'boolean' then return v and 'true' or 'false'
+    elseif tv == 'number' then
+      if v ~= v or v == math.huge or v == -math.huge then return '0' end
+      return ('%.14g'):format(v)
+    elseif tv == 'string' then return esc(v)
+    elseif tv == 'table' then
+      if depth > 30 then return 'null' end
+      local n = 0
+      local arr = true
+      for k in pairs(v) do
+        if type(k) ~= 'number' or k < 1 or k % 1 ~= 0 then arr = false; break end
+        if k > n then n = k end
+      end
+      if arr then
+        for i = 1, n do if v[i] == nil then arr = false; break end end
+      end
+      if arr then
+        local out = {}
+        for i = 1, n do out[i] = enc(v[i], depth + 1) or 'null' end
+        return '[' .. table.concat(out, ',') .. ']'
+      end
+      local keys = {}
+      for k, val in pairs(v) do
+        local tk = type(k)
+        local tval = type(val)
+        if (tk == 'string' or tk == 'number') and not (tk == 'string' and skip[k])
+          and (tval == 'string' or tval == 'number' or tval == 'boolean' or tval == 'table') then
+          keys[#keys + 1] = { k = k, sortKey = (tk == 'number' and '#' or '') .. tostring(k) }
+        end
+      end
+      table.sort(keys, function(a, b) return a.sortKey < b.sortKey end)
+      local out = {}
+      for i, e in ipairs(keys) do
+        local val = enc(v[e.k], depth + 1)
+        if val then
+          local kk = type(e.k) == 'number' and ('#' .. tostring(e.k)) or e.k
+          out[#out + 1] = esc(kk) .. ':' .. val
+        end
+      end
+      return '{' .. table.concat(out, ',') .. '}'
+    end
+    return nil
+  end
+  local payload = enc({ db = WildCHUDDB, sao = WildCHUDSADB }, 0)
+  return 'WCHUDSET1:' .. S.sum(payload) .. ':' .. payload
+end
+
+function S.backupDecode(code)
+  if type(code) ~= 'string' then return nil, 'the code is empty' end
+  code = code:match('^%s*(.-)%s*$')
+  local prefix = 'WCHUDSET1:'
+  if code:sub(1, #prefix) ~= prefix then return nil, 'this is not a WildCHUD settings backup' end
+  local rest = code:sub(#prefix + 1)
+  local sum, payload = rest:match('^(%x%x%x%x):(.+)$')
+  if not sum or S.sum(payload) ~= sum then return nil, 'the code is cut off or damaged' end
+  local pos, len = 1, #payload
+  local function fail(msg) error({ msg = msg }, 0) end
+  local function skip()
+    while pos <= len do
+      local ch = payload:sub(pos, pos)
+      if ch == ' ' or ch == '\n' or ch == '\r' or ch == '\t' then pos = pos + 1 else break end
+    end
+  end
+  local parseValue
+  local function parseString()
+    pos = pos + 1
+    local out = {}
+    while pos <= len do
+      local ch = payload:sub(pos, pos)
+      if ch == '"' then pos = pos + 1; return table.concat(out) end
+      if ch == '\\' then
+        pos = pos + 1
+        local e = payload:sub(pos, pos)
+        if e == '"' or e == '\\' or e == '/' then out[#out + 1] = e; pos = pos + 1
+        elseif e == 'n' then out[#out + 1] = '\n'; pos = pos + 1
+        elseif e == 'r' then out[#out + 1] = '\r'; pos = pos + 1
+        elseif e == 't' then out[#out + 1] = '\t'; pos = pos + 1
+        elseif e == 'b' then out[#out + 1] = '\b'; pos = pos + 1
+        elseif e == 'f' then out[#out + 1] = '\f'; pos = pos + 1
+        elseif e == 'u' then
+          local hex = payload:sub(pos + 1, pos + 4)
+          if not hex:match('^%x%x%x%x$') then fail('the code has a bad character escape') end
+          local n = tonumber(hex, 16)
+          if n < 128 then out[#out + 1] = string.char(n)
+          elseif n < 2048 then out[#out + 1] = string.char(192 + math.floor(n / 64), 128 + n % 64)
+          else out[#out + 1] = string.char(224 + math.floor(n / 4096), 128 + math.floor(n / 64) % 64, 128 + n % 64) end
+          pos = pos + 5
+        else fail('the code has a bad character escape') end
+      else
+        if ch:byte() < 32 then fail('the code has an unreadable character') end
+        out[#out + 1] = ch; pos = pos + 1
+      end
+    end
+    fail('the code is cut off')
+  end
+  local function parseNumber()
+    local s = payload:sub(pos):match('^-?%d+%.?%d*[eE]?[+-]?%d*')
+    if not s or s == '' then fail('the code has a bad number') end
+    pos = pos + #s
+    local n = tonumber(s)
+    if not n then fail('the code has a bad number') end
+    return n
+  end
+  local function parseTable()
+    local opener = payload:sub(pos, pos)
+    pos = pos + 1
+    local t = {}
+    skip()
+    local closer = opener == '[' and ']' or '}'
+    if payload:sub(pos, pos) == closer then pos = pos + 1; return t end
+    if opener == '[' then
+      local i = 1
+      while true do
+        skip(); t[i] = parseValue(); i = i + 1
+        skip(); local ch = payload:sub(pos, pos)
+        if ch == ',' then pos = pos + 1
+        elseif ch == ']' then pos = pos + 1; return t
+        else fail('the code has a broken list') end
+      end
+    end
+    while true do
+      skip()
+      if payload:sub(pos, pos) ~= '"' then fail('the code has a broken setting name') end
+      local k = parseString()
+      if k:sub(1, 1) == '#' then local n = tonumber(k:sub(2)); if n then k = n end end
+      skip()
+      if payload:sub(pos, pos) ~= ':' then fail('the code has a missing value') end
+      pos = pos + 1
+      skip(); t[k] = parseValue()
+      skip(); local ch = payload:sub(pos, pos)
+      if ch == ',' then pos = pos + 1
+      elseif ch == '}' then pos = pos + 1; return t
+      else fail('the code has a broken setting list') end
+    end
+  end
+  parseValue = function()
+    skip()
+    local ch = payload:sub(pos, pos)
+    if ch == '"' then return parseString()
+    elseif ch == '{' or ch == '[' then return parseTable()
+    elseif payload:sub(pos, pos + 3) == 'true' then pos = pos + 4; return true
+    elseif payload:sub(pos, pos + 4) == 'false' then pos = pos + 5; return false
+    elseif payload:sub(pos, pos + 3) == 'null' then pos = pos + 4; return nil
+    elseif ch == '-' or ch:match('%d') then return parseNumber()
+    end
+    fail('the code has a bad value')
+  end
+  local ok, res = pcall(function()
+    local v = parseValue()
+    skip()
+    if pos <= len then fail('the code has extra text') end
+    return v
+  end)
+  if not ok then return nil, type(res) == 'table' and res.msg or 'the code is damaged' end
+  return res
+end
+
+function S.restore(code)
+  local data, why = S.backupDecode(code)
+  if not data then return false, why end
+  if type(data) ~= 'table' or type(data.db) ~= 'table' then return false, 'the backup has no WildCHUD settings' end
+  if hud.edit and hud.edit.on then hud.edit.stop() end
+  local new = data.db
+  new.__chudCopied = true
+  WildCHUDDB = new
+  if type(data.sao) == 'table' then WildCHUDSADB = data.sao end
+  db = WildCHUDDB[CLASS] or {}
+  WildCHUDDB[CLASS] = db
+  hud.db = db
+  for k, v in pairs(defaults) do if db[k] == nil then db[k] = v end end
+  db.theme = THEME_NAME[db.theme] or defaults.theme
+  if not ({ bar = true, circles = true, diamonds = true, squares = true, stars = true })[db.comboStyle] then db.comboStyle = defaults.comboStyle end
+  if type(db.scale) ~= 'number' then db.scale = defaults.scale end
+  db.scale = math.max(0.5, math.min(2.5, db.scale))
+  if type(db.opacity) ~= 'number' then db.opacity = defaults.opacity end
+  db.opacity = math.max(0.1, math.min(1, db.opacity))
+  LOC.setLang(db.lang); LOC.retext()
+  applyPosition(); applyTheme(db.theme)
+  if hud.hasEditLayout() then db.locked = true end
+  setLocked(db.locked)
+  if db.shown == false then hud:Hide() else hud:Show() end
+  if hud.syncCustom then hud.syncCustom() end
+  currentMode = nil; update()
+  for _, s in ipairs(allSlots) do hud.fitLabel(s) end
+  if hud.minimapUpdate then hud.minimapUpdate() end
+  if hud.fade and hud.fade.refresh then hud.fade.refresh() end
+  return true
+end
+
+-- WildCHUD 0.2.6: a quick self-check for players and bug reports (/chud check). It names what loaded,
+-- what is missing, and what can conflict, without changing any setting.
+function hud.selfCheck()
+  local lines, nok, nwarn, nfail = {}, 0, 0, 0
+  local function add(state, label, detail)
+    local tag = state == "ok" and "|cff55dd77[OK]|r" or state == "warn" and "|cffffcc44[WARN]|r" or "|cffff5555[FAIL]|r"
+    if state == "ok" then nok = nok + 1 elseif state == "warn" then nwarn = nwarn + 1 else nfail = nfail + 1 end
+    lines[#lines + 1] = tag .. " " .. label .. (detail and (" - " .. tostring(detail)) or "")
+  end
+  local loadedFn = (C_AddOns and C_AddOns.IsAddOnLoaded) or IsAddOnLoaded
+  local function isLoaded(name)
+    if not loadedFn then return false end
+    local ok, v = pcall(loadedFn, name)
+    return ok and v and true or false
+  end
+  local meta = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
+  local ver, icon
+  if meta then pcall(function() ver = meta(ADDON, "Version"); icon = meta(ADDON, "IconTexture") end) end
+  add(type(hud.doUpdate) == "function" and "ok" or "fail", "main file", type(hud.doUpdate) == "function" and ("v" .. VERSION) or "stopped early")
+  add(ver == VERSION and "ok" or "warn", "addon version", tostring(ver or "unknown") .. " (code " .. VERSION .. ")")
+  add(type(WildCHUDDB) == "table" and type(db) == "table" and "ok" or "fail", "saved settings", type(db) == "table" and tostring(CLASS) or "not loaded")
+  add(type(C) == "table" and type(MODES) == "table" and "ok" or "fail", "class file", tostring(CLASS or "unknown"))
+  local mspec = MODES and MODES[hud.modeKey or ""]
+  add(mspec and "ok" or "warn", "current spec", mspec and T(mspec.label) or tostring(hud.modeKey or "none"))
+  local nknown = 0
+  for _ in pairs(known) do nknown = nknown + 1 end
+  add(nknown > 0 and "ok" or "warn", "spells known", nknown .. " found")
+  add(type(hud.share) == "table" and type(hud.share.export) == "function" and type(hud.share.import) == "function"
+    and type(hud.share.backup) == "function" and type(hud.share.restore) == "function" and "ok" or "fail",
+    "layout and backup", "ready")
+  add(hud.edit and hud.sideFrame and hud.sideUpdate and "ok" or "fail", "edit and proc bar",
+    (hud.edit and hud.sideFrame) and "ready" or "not built")
+  add(icon and tostring(icon):find("WildCHUD_Icon", 1, true) and "ok" or "warn", "addon icon", tostring(icon or "missing"))
+  add(type(WildCHUDSADB) == "table" and "ok" or "warn", "SpellActivationOverlay settings",
+    type(WildCHUDSADB) == "table" and "loaded" or "not saved yet")
+  add(type(SpellActivationOverlay_OnLoad) == "function" and _G.SpellActivationOverlayAddonFrame and "ok" or "warn",
+    "SpellActivationOverlay", type(SpellActivationOverlay_OnLoad) == "function" and "loaded" or "not loaded")
+  if isLoaded("CHUD") or isLoaded("ClassHUD") then
+    add("fail", "addon conflict", "CHUD is also loaded. Disable it.")
+  else
+    add("ok", "addon conflict", "no CHUD or ClassHUD loaded")
+  end
+  if C.standalone and isLoaded(C.standalone) then add("warn", "standalone HUD", C.standalone .. " is loaded")
+  else add("ok", "standalone HUD", "overlap check clear") end
+  add(hud.minimapButton and hud.minimapButton:IsShown() and "ok" or "warn", "minimap button",
+    hud.minimapButton and (hud.minimapButton:IsShown() and "shown" or "hidden") or "not made")
+  if type(RegisterStateDriver) == "function" then add("ok", "click-to-cast support", "available")
+  else add("warn", "click-to-cast support", "missing RegisterStateDriver") end
+  local lang = db and (db.lang or LOC.lang or "en")
+  if lang == "en" or (LOC.LOCALES and LOC.LOCALES[lang]) then add("ok", "language", tostring(lang))
+  else add("warn", "language", tostring(lang) .. " locale missing; English shown") end
+  return lines, nok, nwarn, nfail
+end
+
 -- The box shows the whole code, wrapped, already selected, so Ctrl+C / Ctrl+V is the whole job. Sized for the
 -- largest code there can be (every spec freehand, every icon placed, hidden and added, every part moved). 0.3.19, his:
 -- "no make the box fit the largest code": that code is 1,434 characters (dev\share_fit.py, through wowmock); Druid HUD's
@@ -7306,6 +7585,16 @@ function S.dialog(mode)
     d.ok:SetSize(100, 22)
     d.ok:SetPoint("BOTTOMRIGHT", d, "BOTTOMRIGHT", -16, 12)
     d.ok:SetScript("OnClick", function()
+      if d.mode == "restore" then
+        local ok, why = S.restore(d.box:GetText())
+        if ok then
+          d:Hide(); refreshMenu()
+          say(T("settings restored. Reload (/reload) if a SpellActivationOverlay option looks unchanged."))
+        else
+          d.msg:SetText("|cffff5050" .. T("Not restored: %s."):format(T(why or "invalid code")) .. "|r")
+        end
+        return
+      end
       if d.mode ~= "import" then d:Hide(); return end
       local ok, why = S.import(d.box:GetText())
       if ok then d:Hide(); refreshMenu() else d.msg:SetText("|cffff5050" .. T("Not imported: %s."):format(T(why)) .. "|r") end
@@ -7320,6 +7609,16 @@ function S.dialog(mode)
     LOC.fix(d.hint, "Paste a WildCHUD code (Ctrl+V). It sets the layout only; your look and settings stay as they are.")
     d.box:SetText("")
     LOC.fix(d.ok, "Import")
+  elseif mode == "backup" then
+    LOC.fix(d.title, "Back up settings")
+    LOC.fix(d.hint, "Copy this code (Ctrl+C) and keep it safe. It holds all WildCHUD settings for every class, plus SpellActivationOverlay options.")
+    d.box:SetText(S.backup())
+    LOC.fix(d.ok, "Done")
+  elseif mode == "restore" then
+    LOC.fix(d.title, "Restore settings")
+    LOC.fix(d.hint, "Paste a WildCHUD backup code (Ctrl+V). It replaces all WildCHUD settings for every class.")
+    d.box:SetText("")
+    LOC.fix(d.ok, "Restore")
   else
     LOC.fix(d.title, "Export your layout")
     LOC.fix(d.hint, C.forms and "Copy the code (Ctrl+C) and share it. It holds every form's layout, as set in edit mode."
@@ -7336,10 +7635,10 @@ end
 
 local function buildMenu()
   local m = CreateFrame("Frame", "WildCHUDMenu", UIParent, "BasicFrameTemplateWithInset")
-  m:SetSize(290, 544 + (C.pallypower and 26 or 0) + (C.clearcasting and 26 or 0) + (C.pips and 26 or 0)
-    + (hud.hasCombo and 32 or 0)
-    + (C.wildshape and 26 or 0) - (C.NO_UTIL and 26 or 0) + 26 + (C.forms and 52 or 0) + 32
-    + 20 + (C.NO_UTIL and 0 or 50) + 26 + 26)   -- 2026-11-29: +26 Show Resource Bar; 2026-11-26: +20 the Icon spacing caption, +50 the utility row's line; 0.1.3: +32 Language; 0.1.2: +26 Show name; the druid +52 energy, shift marks   -- WildCHUD 0.1.0: the druid's 596 (Druid HUD 2.4.7's)   -- Mage HUD 0.1.0: no PallyPower box (Paladin HUD's 570: +26 for it; Shaman HUD's 570: +26 Track Clearcasting procs); 0.3.0: +26 Show Utility Row; 0.2.0: +32 Spec; 0.1.0: 110 less, no Clearcasting, combo point, Caster HUD or Animate rows; 2.4.0: one page (380 with three tabs); 2.4.1: +26 Lock, +32 Theme, +26 Animate, +154 Scale, spacing, opacity; 2.4.5: +26 Fade when idle; 2.4.6: +26 Floating combo points, +26 Show Health Bar
+  -- WildCHUD 0.2.6: the settings live in a scrolling page. The menu never grows taller than the screen,
+  -- so every option stays reachable on small screens and at high UI scale.
+  local uiH = (UIParent and UIParent:GetHeight()) or 768
+  m:SetSize(316, math.max(340, math.min(680, uiH - 100)))
   m:SetPoint("CENTER", UIParent, "CENTER", 0, 60)
   m:SetFrameStrata("DIALOG")
   m:SetMovable(true); m:EnableMouse(true); m:SetClampedToScreen(true)
@@ -7354,6 +7653,12 @@ local function buildMenu()
   m.logo:SetSize(24, 24)
   m.logo:SetPoint("TOPLEFT", m, "TOPLEFT", 12, -4)
   m.logo:SetTexture(MEDIA .. "WildCHUD_Icon.tga")
+  m.scroll = CreateFrame("ScrollFrame", "WildCHUDMenuScroll", m, "UIPanelScrollFrameTemplate")
+  m.scroll:SetPoint("TOPLEFT", m, "TOPLEFT", 8, -30)
+  m.scroll:SetPoint("BOTTOMRIGHT", m, "BOTTOMRIGHT", -26, 58)
+  m.scrollChild = CreateFrame("Frame", nil, m.scroll)
+  m.scrollChild:SetWidth(290)
+  m.scroll:SetScrollChild(m.scrollChild)
 
   local page, y   -- the page being built and its cursor
   local function heading(text)
@@ -7401,10 +7706,8 @@ local function buildMenu()
     return b
   end
   local function newPage()
-    page = CreateFrame("Frame", nil, m)
-    page:SetPoint("TOPLEFT", m, "TOPLEFT", 0, 0)
-    page:SetPoint("BOTTOMRIGHT", m, "BOTTOMRIGHT", 0, 58)
-    y = -34
+    page = m.scrollChild
+    y = -6
     m.pages[#m.pages + 1] = page
     return page
   end
@@ -7452,6 +7755,7 @@ local function buildMenu()
   if not C.NO_UTIL then m.util = check("Show Utility Row", function(v) quietly("utility " .. (v and "on" or "off")) end) end
   -- Personal addition: the extra proc and passive-debuff bar (the same /chud side)
   m.side = check("Proc and debuff bar", function(v) quietly("side " .. (v and "on" or "off")) end)
+  m.minimap = check("Show minimap button", function(v) quietly("minimap " .. (v and "on" or "off")) end)
   -- 0.1.3: Druid HUD's box (the same /chud overlay): the brackets, or Plain's icon
   if C.clearcasting and not C.forms then m.overlay = check("Track Clearcasting procs", function(v) quietly("overlay " .. (v and "on" or "off")) end) end
   -- 2.4.1, his: "'Unlock' is a check button on the main menu. edit is the advanced mode." (the same /chud
@@ -7590,6 +7894,17 @@ local function buildMenu()
   m.import:SetPoint("TOPRIGHT", page, "TOPRIGHT", -18, y)
   LOC.fix(m.import, "Import")
   m.import:SetScript("OnClick", function() hud.share.dialog("import") end)
+  y = y - 30
+  m.backup = CreateFrame("Button", nil, page, "UIPanelButtonTemplate")
+  m.backup:SetSize(122, 22)
+  m.backup:SetPoint("TOPLEFT", page, "TOPLEFT", 18, y)
+  LOC.fix(m.backup, "Backup settings")
+  m.backup:SetScript("OnClick", function() hud.share.dialog("backup") end)
+  m.restore = CreateFrame("Button", nil, page, "UIPanelButtonTemplate")
+  m.restore:SetSize(122, 22)
+  m.restore:SetPoint("TOPRIGHT", page, "TOPRIGHT", -18, y)
+  LOC.fix(m.restore, "Restore settings")
+  m.restore:SetScript("OnClick", function() hud.share.dialog("restore") end)
   y = y - 28
 
   -- 2.4.0, his: "the test feature is also accomplished in edit so that button can be removed. the command
@@ -7613,10 +7928,15 @@ local function buildMenu()
   end)
   m.reset = reset
 
+  m.scrollChild:SetHeight(math.max(10, -y + 14))
   m.status = m:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
   m.status:SetPoint("BOTTOM", m, "BOTTOM", 0, 12)
 
-  m:SetScript("OnShow", function() refreshMenu() end)
+  m:SetScript("OnShow", function()
+    if m.scroll and m.scroll.SetVerticalScroll then m.scroll:SetVerticalScroll(0) end
+    if m.scroll and m.scroll.UpdateScrollChildRect then m.scroll:UpdateScrollChildRect() end
+    refreshMenu()
+  end)
   m:Hide()
   return m
 end
@@ -7649,6 +7969,7 @@ refreshMenu = function()
   if menu.shiftMarks then menu.shiftMarks:SetChecked(db.shiftMarks and true or false) end
   if menu.util then menu.util:SetChecked(hud.utilAll()) end
   if menu.side then menu.side:SetChecked(db.side ~= false) end
+  if menu.minimap then menu.minimap:SetChecked(db.minimap ~= false) end
   if menu.overlay then menu.overlay:SetChecked(db.overlay and true or false) end
   if menu.pips then menu.pips:SetChecked(db.pips ~= false) end   -- Druid HUD 2.4.6
   if menu.anim then   -- Druid HUD 2.3.0: live in the Wildshape theme only
@@ -7703,6 +8024,75 @@ end
 local function toggleMenu()
   menu = menu or buildMenu()
   if menu:IsShown() then menu:Hide() else menu:Show(); refreshMenu() end
+end
+hud.toggleMenu = toggleMenu
+
+-- WildCHUD 0.2.6: a draggable minimap button opens the menu with one click. Its angle is saved in
+-- db.minimapAngle; /chud minimap on|off (and the menu box) shows or hides it.
+function hud.minimapPlace()
+  local b = hud.minimapButton
+  if not b or not Minimap then return end
+  local w, h = Minimap:GetWidth(), Minimap:GetHeight()
+  local a = math.rad(tonumber(db and db.minimapAngle) or 315)
+  b:ClearAllPoints()
+  b:SetPoint("CENTER", Minimap, "CENTER", math.cos(a) * ((w or 140) / 2 + 14), math.sin(a) * ((h or 140) / 2 + 14))
+end
+function hud.minimapUpdate()
+  if not Minimap then return end
+  local b = hud.minimapButton
+  if not b then
+    b = CreateFrame("Button", "WildCHUDMinimapButton", Minimap)
+    b:SetSize(32, 32)
+    b:SetMovable(true)
+    b:SetFrameStrata("MEDIUM")
+    b:SetFrameLevel((Minimap:GetFrameLevel() or 1) + 8)
+    b.bg = b:CreateTexture(nil, "BACKGROUND")
+    b.bg:SetTexture("Interface\\Minimap\\UI-Minimap-Background")
+    b.bg:SetAllPoints()
+    b.icon = b:CreateTexture(nil, "ARTWORK")
+    b.icon:SetTexture(MEDIA .. "WildCHUD_Icon.tga")
+    b.icon:SetPoint("TOPLEFT", 5, -5); b.icon:SetPoint("BOTTOMRIGHT", -5, 5)
+    b.border = b:CreateTexture(nil, "OVERLAY")
+    b.border:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
+    b.border:SetSize(54, 54); b.border:SetPoint("TOPLEFT")
+    b:RegisterForClicks("LeftButtonUp")
+    b:RegisterForDrag("LeftButton")
+    b:SetScript("OnMouseDown", function(self) self.moved = false end)
+    b:SetScript("OnDragStart", function(self)
+      self.dragging, self.moved = true, true
+      self:SetScript("OnUpdate", function()
+        if not self.dragging or not Minimap then return end
+        local mx, my = Minimap:GetCenter()
+        if not (mx and my) then return end
+        local x, y = GetCursorPosition()
+        local sc = (UIParent and UIParent:GetEffectiveScale()) or 1
+        local a = math.deg(math.atan2(y / sc - my, x / sc - mx))
+        db.minimapAngle = math.floor(a + 0.5)
+        hud.minimapPlace()
+      end)
+    end)
+    b:SetScript("OnDragStop", function(self)
+      self.dragging = false; self:SetScript("OnUpdate", nil)
+      local a = tonumber(db and db.minimapAngle) or 315
+      db.minimapAngle = math.floor((((a + 180) % 360) - 180) + 0.5)
+      hud.minimapPlace()
+    end)
+    b:SetScript("OnClick", function(self, button)
+      if button == "LeftButton" and not self.moved and hud.toggleMenu then hud.toggleMenu() end
+      self.moved = false
+    end)
+    b:SetScript("OnEnter", function(self)
+      GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+      GameTooltip:ClearLines()
+      GameTooltip:AddLine("WildCHUD")
+      GameTooltip:AddLine(T("Left click: open menu. Drag: move the button."), 1, 1, 1, true)
+      GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    hud.minimapButton = b
+  end
+  b:SetShown(db and db.minimap ~= false)
+  hud.minimapPlace()
 end
 
 SLASH_WILDCHUD1 = "/chud"
@@ -7762,6 +8152,10 @@ SlashCmdList["WILDCHUD"] = function(msg)
     for _, e in ipairs(list) do say((e.on ~= false and "[on] " or "[off] ") .. e.name .. " - " .. hud.customKindLabel(e.kind)) end
   elseif cmd == "clicks" then
     hud.clickDump()
+  elseif cmd == "check" or cmd == "selfcheck" then
+    local lines, nok, nwarn, nfail = hud.selfCheck()
+    for _, line in ipairs(lines) do say(line) end
+    say(("self-check: %d OK, %d warning(s), %d failed."):format(nok, nwarn, nfail))
   elseif cmd == "debug" then
     if WildCHUD_Debug then WildCHUD_Debug.show() else say(T("the debug file did not load.")) end
   elseif cmd == "edit" then
@@ -7875,8 +8269,14 @@ SlashCmdList["WILDCHUD"] = function(msg)
   elseif cmd == "side" then
     db.side = not (db.side ~= false); update()
     say(T(db.side and "proc and debuff bar on (%s)." or "proc and debuff bar off."):format(hud.sideDirNow()))
+  elseif cmd == "minimap" and (arg == "on" or arg == "off") then
+    db.minimap = arg == "on"
+    if hud.minimapUpdate then hud.minimapUpdate() end
+    say(T(arg == "on" and "minimap button on." or "minimap button off."))
   elseif cmd == "hide" then
-    db.shown = false; hud:Hide(); hud.cc.hide(); say(T("hidden. /chud show brings it back."))
+    db.shown = false; hud:Hide(); hud.cc.hide()
+    if hud.fade and hud.fade.refresh then hud.fade.refresh() end
+    say(T("hidden. /chud show brings it back."))
   elseif cmd == "health" and (arg == "on" or arg == "off") then
     hud.setHealthAll(arg == "on"); currentMode = nil; update()
     say(T(arg == "on" and "health on: the health bar sits on top of the bars." or "health off: no health bar."))
@@ -7935,7 +8335,9 @@ SlashCmdList["WILDCHUD"] = function(msg)
     if arg == "auto" or arg == "en" or LOC.LOCALES[arg] then LOC.apply(arg) end
     say(T("language: %s (%s). Choices: %s."):format(db.lang or "auto", LOC.lang, table.concat(codes, ", ")))
   elseif cmd == "show" then
-    db.shown = true; hud:Show(); currentMode = nil; update()
+    db.shown = true; hud:Show()
+    if hud.fade and hud.fade.refresh then hud.fade.refresh() end
+    currentMode = nil; update()
   elseif cmd == "reset" then
     -- 2.4.1, his: "reset all needs to be the chief" - it "didnt rein over all settings" (every form's layout,
     -- freehand, hidden icons and Show ticks survived it). Now everything goes; kept are only facts the HUD has
@@ -7949,6 +8351,8 @@ SlashCmdList["WILDCHUD"] = function(msg)
     applyPosition(); applyTheme(db.theme); setLocked(true); hud:Show(); currentMode = nil; update()
     for _, s in ipairs(allSlots) do hud.fitLabel(s) end
     LOC.setLang(db.lang); LOC.retext()   -- 2.4.10: the language is a setting too (back to Auto)
+    if hud.minimapUpdate then hud.minimapUpdate() end
+    if hud.fade and hud.fade.refresh then hud.fade.refresh() end
     say(T("everything reset."))
   else
     local n = 0
@@ -7965,9 +8369,9 @@ SlashCmdList["WILDCHUD"] = function(msg)
     end
     say(T("real auras in combat (Blizzard's mirrors): %s."):format(hud.mirStatus()))
     if C.forms then
-      say(T("/chud alone opens the menu. Commands: status, debug, edit, language auto/en/de/fr/es/ru, always on/off, idlefade on/off/auto, health on/off, healthcolor red/green, power on/off, formname on/off, energy on/off, shiftmarks on/off, pips on/off, side on/off/horizontal/vertical, nametags on/off, namesize 7-10, unlock, lock, scale N, gap N, vertical 0-100, compact on/off, opacity 10-100, theme wildshape/wild/radiant/plain/smooth/forged/flat/crimson/azure/emerald/violet/amber/midnight, combo bar/circles/diamonds/squares/stars, anim on/off (or glow/shift/shimmer/particles), preview moonkin/nightelf/tauren/skyborne/off, resto auto/on/off, balance auto/on/off, overlay on/off, mirrors on/off, test, showall, hide, show, reset."))
+      say(T("/chud alone opens the menu. Commands: status, debug, edit, check, language auto/en/de/fr/es/ru, always on/off, idlefade on/off/auto, health on/off, healthcolor red/green, power on/off, formname on/off, energy on/off, shiftmarks on/off, pips on/off, side on/off/horizontal/vertical, minimap on/off, nametags on/off, namesize 7-10, unlock, lock, scale N, gap N, vertical 0-100, compact on/off, opacity 10-100, theme wildshape/wild/radiant/plain/smooth/forged/flat/crimson/azure/emerald/violet/amber/midnight, combo bar/circles/diamonds/squares/stars, anim on/off (or glow/shift/shimmer/particles), preview moonkin/nightelf/tauren/skyborne/off, resto auto/on/off, balance auto/on/off, overlay on/off, mirrors on/off, test, showall, hide, show, reset."))
     else
-    say(T("/chud alone opens the menu. Commands: status, spec auto/%s, debug, edit, language auto/en/de/fr/es/ru, always on/off, idlefade on/off/auto, health on/off, healthcolor red/green, power on/off, formname on/off, utility on/off, side on/off/horizontal/vertical, nametags on/off, namesize 7-10, unlock, lock, scale N, gap N, vertical 0-100, compact on/off, opacity 10-100, theme wildshape/wild/radiant/plain/smooth/forged/flat/crimson/azure/emerald/violet/amber/midnight, combo bar/circles/diamonds/squares/stars, anim on/off, mirrors on/off, test, showall, hide, show, reset."):format(table.concat(hud.SPECS, "/")))
+    say(T("/chud alone opens the menu. Commands: status, spec auto/%s, debug, edit, check, language auto/en/de/fr/es/ru, always on/off, idlefade on/off/auto, health on/off, healthcolor red/green, power on/off, formname on/off, utility on/off, side on/off/horizontal/vertical, minimap on/off, nametags on/off, namesize 7-10, unlock, lock, scale N, gap N, vertical 0-100, compact on/off, opacity 10-100, theme wildshape/wild/radiant/plain/smooth/forged/flat/crimson/azure/emerald/violet/amber/midnight, combo bar/circles/diamonds/squares/stars, anim on/off, mirrors on/off, test, showall, hide, show, reset."):format(table.concat(hud.SPECS, "/")))
     end
   end
   refreshMenu()
@@ -8064,6 +8468,7 @@ f:SetScript("OnEvent", function(self, event, a1, a2, a3, a4)
     if hud.hasEditLayout() then db.locked = true end   -- Unlock is out while an Edit layout is in use
     setLocked(db.locked)
     hud.syncCustom()   -- personal addition: load the saved custom tracked icons
+    if hud.minimapUpdate then hud.minimapUpdate() end   -- WildCHUD 0.2.6
     if not db.shown then hud:Hide() end
     return
   end
@@ -8124,6 +8529,18 @@ f:SetScript("OnEvent", function(self, event, a1, a2, a3, a4)
     hud.readTalents()
     currentMode = nil
     regen.last = nil
+    if event == "PLAYER_ENTERING_WORLD" and not f.conflictChecked then
+      f.conflictChecked = true
+      local loadedFn = (C_AddOns and C_AddOns.IsAddOnLoaded) or IsAddOnLoaded
+      local function hasAddon(name)
+        if not loadedFn then return false end
+        local ok, v = pcall(loadedFn, name)
+        return ok and v and true or false
+      end
+      if hasAddon("CHUD") or hasAddon("ClassHUD") then
+        say(T("CHUD is also loaded. CHUD and WildCHUD both include SpellActivationOverlay and can conflict. Disable CHUD."))
+      end
+    end
     if event == "PLAYER_ENTERING_WORLD" and not f.greeted then
       f.greeted = true
       say(T(C.forms and "v%s loaded. /chud unlock to move it, /chud test to see the Clearcasting brackets."   -- Druid HUD's
@@ -8133,11 +8550,18 @@ f:SetScript("OnEvent", function(self, event, a1, a2, a3, a4)
   update()
 end)
 
-hud:SetScript("OnUpdate", drawSpark)
-C_Timer.NewTicker(0.5, update)
+-- WildCHUD 0.2.6: the 0.5 s and 0.2 s tickers pause while the HUD is hidden or fully faded, so an idle
+-- display costs almost nothing. Events still wake the HUD when combat, a target, or a form change needs it.
+function hud.idle()
+  if not db or not db.shown then return true end
+  if (hud:GetAlpha() or 0) <= 0.001 and not (hud.edit and hud.edit.on) and not hud.testing then return true end
+  return false
+end
+C_Timer.NewTicker(0.5, function() if not hud.idle() then update() end end)
 -- 0.1.9: range changes as you move and no event says so. Five times a second (Blizzard's bars' pace) each shown slot
 -- asks again; only a change redraws.
 C_Timer.NewTicker(0.2, function()
+  if hud.idle() then return end
   for _, list in ipairs(hud.rangeLists) do
     for _, s in ipairs(list) do
       if s.rangeDef and s:IsShown() and (hud.outOfRange(s.rangeDef) or nil) ~= s.rangeRed then update(); return end
@@ -8282,6 +8706,8 @@ do
     end
     updatePips()
   end)
-  C_Timer.NewTicker(0.1, function() if owner or ownerToken then updatePips() end end)
+  C_Timer.NewTicker(0.1, function()
+    if (owner or ownerToken) and db and db.shown and (hud:GetAlpha() or 0) > 0.001 then updatePips() end
+  end)
 end
 end

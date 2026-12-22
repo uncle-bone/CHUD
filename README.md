@@ -1,8 +1,8 @@
 # WildCHUD
 
-> **[Download WildCHUD 0.2.5 - Latest Stable](https://github.com/uncle-bone/CHUD/releases/download/v0.2.5/WildCHUD-0.2.5.zip)** ([release notes](https://github.com/uncle-bone/CHUD/releases/tag/v0.2.5))
+> **[Download WildCHUD 0.2.6 - Latest Stable](https://github.com/uncle-bone/CHUD/releases/download/v0.2.6/WildCHUD-0.2.6.zip)** ([release notes](https://github.com/uncle-bone/CHUD/releases/tag/v0.2.6))
 
-**Latest stable release: WildCHUD 0.2.5 for World of Warcraft Forever (interface 16001).** The package contains one install folder, `WildCHUD`.
+**Latest stable release: WildCHUD 0.2.6 for World of Warcraft Forever (interface 16001).** The package contains one install folder, `WildCHUD`.
 
 WildCHUD is a class HUD addon for WoW Forever, based on CHUD 0.1.15 by LimJahey1337. One movable display follows your spec: health and power bars, your spec's moves, your damage over time on the target, the procs your talents give, a utility row you can switch on, timers that keep running in combat, your class's buff reminders, and SpellActivationOverlay proc alerts built in. Supported classes: Priest, Hunter, Mage, Paladin, Warrior, Rogue, Shaman, Warlock and Druid.
 
@@ -12,11 +12,20 @@ Original CHUD code and art are (c) LimJahey1337, all rights reserved. See `WildC
 
 Install the `WildCHUD` folder from the ZIP into your `Interface/AddOns` folder. Do not install the ZIP file itself.
 
-- [WildCHUD 0.2.5](https://github.com/uncle-bone/CHUD/releases/download/v0.2.5/WildCHUD-0.2.5.zip)
+- [WildCHUD 0.2.6](https://github.com/uncle-bone/CHUD/releases/download/v0.2.6/WildCHUD-0.2.6.zip)
 
 If you used the old name, remove the old `CHUD` or `ClassHUD` folder before you install WildCHUD. Do not run CHUD and WildCHUD together; both include SpellActivationOverlay and can conflict.
 
-Open the menu with `/chud`. `/wildchud` and `/wchud` also work.
+Open the menu with `/chud`, `/wildchud`, `/wchud`, or a left click on the new minimap button.
+
+## What's new in 0.2.6
+
+- Added a draggable minimap button to open the `/chud` menu. Turn it on or off with `/chud minimap on|off` or the menu box.
+- The `/chud` menu now scrolls. It stays inside the screen on small displays and high UI scale.
+- Added **Backup settings** and **Restore settings** in the Share section. The backup saves all WildCHUD settings for every class, plus SpellActivationOverlay options. Layout codes still work as before.
+- Added `/chud check` (self-check). It checks loaded files, saved settings, icons, SpellActivationOverlay, click-to-cast support, and addon conflicts.
+- Added a warning in chat when CHUD or ClassHUD loads at the same time as WildCHUD.
+- Reduced background work: update and range timers pause while the HUD is hidden or idle, the mana spark stops when it is not needed, and the idle fade checks less often when off.
 
 ## What's new in 0.2.5
 
@@ -73,9 +82,15 @@ Open `/chud`, then click **Edit**. The proc and debuff bar is inside the green H
 - `/chud combo bar|circles|diamonds|squares|stars` - change the combo point style
 - `/chud click on|off` - click-to-cast
 - `/chud test` - light every tracker for 15 seconds
+- `/chud minimap on|off` - show or hide the minimap button
+- `/chud check` - run the built-in self-check
 - `/chud importchud` - copy CHUD settings to WildCHUD once, then reload (`/reload`)
 - `/chud reset` - reset the addon settings
 - `/chud debug` or `/chuddebug` - debug readout
+
+## Backup and restore
+
+Open `/chud`, go to **Share**, then click **Backup settings**. Copy the code and keep it safe. **Restore settings** accepts that code and replaces all WildCHUD settings for every class. Layout **Export** and **Import** still save only the layout.
 
 ## Notes
 
