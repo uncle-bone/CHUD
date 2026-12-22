@@ -1,4 +1,4 @@
--- WildCHUD 0.2.10. One display that follows your class and your spec.
+-- WildCHUD 0.2.11. One display that follows your class and your spec.
 -- WildCHUD is an edited copy of CHUD 0.1.15. Original code and art: LimJahey1337; see NOTICE.txt.
 -- (c) 2026 LimJahey1337, all rights reserved (see NOTICE.txt).
 -- WildCHUD's core (2026-10-23 [B]): the framework every class HUD shares, cut out of Priest HUD 0.1.1 so that one fix
@@ -57,7 +57,7 @@
 --   (/wchud is short for /chud)
 
 local ADDON, ns = ...
-local VERSION = "0.2.10"
+local VERSION = "0.2.11"
 local _, CLASS = UnitClass("player")
 local C = ns and ns.classes and ns.classes[CLASS]   -- the class's file (Classes\*.lua): what its specs show
 if not C then return end
@@ -1688,6 +1688,7 @@ end
 -- probes are the spells its buff touches (16246's class mask in Forever's SpellClassOptions, 70450). Maelstrom Weapon
 -- at five makes only Lightning Bolt free, so it never reads as Clearcasting: the other probes still cost.
 hud.cc.PROBES = C.CC_PROBES or {}
+hud.CC_BUFF = C.clearcasting and C.procIDs and C.procIDs["Clearcasting"] and C.procIDs["Clearcasting"][1] or nil   -- 0.2.11: bundled SAO steps aside for it
 -- WildCHUD 0.1.0 (Druid): the saved names of what the HUD has seen, the class file's when it has its own (Druid HUD's
 -- omenSeen; a stacks slot's in C.STACKS_SEEN_KEY, Eclipse's eclipseSeen), so that add-on's saved table means the same
 hud.CC_SEEN = C.CC_SEEN or "ccSeen"
@@ -3790,7 +3791,13 @@ end
 -- icon; the brackets follow it, or /chud test's pretend proc. Plain draws the icon instead.
 function hud.cc.update(mode)
   if not C.clearcasting then return end   -- the class file's (Shaman HUD); every other class: no brackets, no reads
-  local C = hud.cc
+  local CC = hud.cc
+  local owned = db.overlay and true or false   -- 0.2.11: one Clearcasting overlay only (bundled SAO hides its copy)
+  if owned ~= CC.owned then
+    CC.owned = owned
+    if type(ns.SyncOwnClearcastingOverlay) == "function" then ns.SyncOwnClearcastingOverlay(hud.CC_BUFF, owned) end
+  end
+  local C = CC
   if not aurasHidden() then C.byCost() end   -- normal costs, collected out of combat
   local a = findAura("player", "HELPFUL", "Clearcasting")
   if a and not db[hud.CC_SEEN] then db[hud.CC_SEEN] = true; currentMode = nil end
@@ -3802,7 +3809,7 @@ function hud.cc.update(mode)
   -- Druid HUD: /druidhud test stands in for a real proc, so it follows form changes the same way
   local kind = mode and mode.feral and "feral" or "caster"
   local wings = db.overlay and db.theme ~= "plain"
-  if not wings or C.blizzard then C.hide()
+  if not wings or C.blizzard or _G.WildCHUDSAOExternal then C.hide()
   elseif GetTime() < testUntil then C.show(testUntil, 15, kind)
   elseif a then C.show(a.expirationTime, a.duration, kind)
   else C.hide() end
@@ -8493,9 +8500,22 @@ SlashCmdList["WILDCHUD"] = function(msg)
   refreshMenu()
 end
 
+-- WildCHUD 0.2.11: keep the game's native spell alerts off while WildCHUD's bundled SpellActivationOverlay alerts are on.
+function hud.muteGameAlerts()
+  if _G.WildCHUDSAOExternal then return end
+  if WildCHUDSADB and WildCHUDSADB.alert and WildCHUDSADB.alert.enabled == false then return end
+  local getBool = (C_CVar and C_CVar.GetCVarBool) or GetCVarBool
+  local setCvar = (C_CVar and C_CVar.SetCVar) or SetCVar
+  if getBool and setCvar then
+    local ok, on = pcall(getBool, "displaySpellActivationOverlays")
+    if ok and on then pcall(setCvar, "displaySpellActivationOverlays", false) end
+  end
+end
+
 local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED")
 f:RegisterEvent("PLAYER_ENTERING_WORLD")
+pcall(f.RegisterEvent, f, "CVAR_UPDATE")   -- 0.2.11: keep the game's spell alerts muted
 f:RegisterEvent("SPELLS_CHANGED")
 pcall(f.RegisterEvent, f, "BAG_UPDATE_DELAYED")   -- 2.1.15: consumables
 -- 2.1.9: talent changes; 0.2.0: every event that can change the spec (unknown events error, hence pcall)
@@ -8633,6 +8653,8 @@ f:SetScript("OnEvent", function(self, event, a1, a2, a3, a4)
     hud.abc.n, hud.abc.at = 0, nil
     wipe(castTimers)   -- 2.1.33, his: "a death ends combat so the timers should decay upon death"
     pendingCast = nil
+  elseif event == "CVAR_UPDATE" then
+    if a1 == nil or a1 == "displaySpellActivationOverlays" then hud.muteGameAlerts() end
   elseif event == "SPELL_ACTIVATION_OVERLAY_SHOW" or event == "SPELL_ACTIVATION_OVERLAY_HIDE" then
     -- Shaman HUD 0.1.3 (Druid HUD): if the client ever draws its own Clearcasting overlay, stand aside rather than
     -- drawing a second pair. WildCHUD 0.2.9 turns the game's spell alerts off on login, so this only runs when
@@ -8685,14 +8707,7 @@ f:SetScript("OnEvent", function(self, event, a1, a2, a3, a4)
         say(T("%s is also loaded. WildCHUD's built-in SpellActivationOverlay is off to prevent double procs."):format(_G.WildCHUDSAOExternal))
       end
       -- WildCHUD 0.2.9: turn off the game's own spell alerts so only WildCHUD's SpellActivationOverlay alerts show.
-      if not _G.WildCHUDSAOExternal and not (WildCHUDSADB and WildCHUDSADB.alert and WildCHUDSADB.alert.enabled == false) then
-        local getBool = (C_CVar and C_CVar.GetCVarBool) or GetCVarBool
-        local setCvar = (C_CVar and C_CVar.SetCVar) or SetCVar
-        if getBool and setCvar then
-          local ok, on = pcall(getBool, "displaySpellActivationOverlays")
-          if ok and on then pcall(setCvar, "displaySpellActivationOverlays", false) end
-        end
-      end
+      hud.muteGameAlerts()   -- 0.2.11: also runs on CVAR_UPDATE
     end
     if event == "PLAYER_ENTERING_WORLD" and not f.greeted then
       f.greeted = true

@@ -1,8 +1,8 @@
 # WildCHUD
 
-> **[Download WildCHUD 0.2.10 - Latest Stable](https://github.com/uncle-bone/CHUD/releases/download/v0.2.10/WildCHUD-0.2.10.zip)** ([release notes](https://github.com/uncle-bone/CHUD/releases/tag/v0.2.10))
+> **[Download WildCHUD 0.2.11 - Latest Stable](https://github.com/uncle-bone/CHUD/releases/download/v0.2.11/WildCHUD-0.2.11.zip)** ([release notes](https://github.com/uncle-bone/CHUD/releases/tag/v0.2.11))
 
-**Latest stable release: WildCHUD 0.2.10 for World of Warcraft Forever (interface 16001).** The package contains one install folder, `WildCHUD`.
+**Latest stable release: WildCHUD 0.2.11 for World of Warcraft Forever (interface 16001).** The package contains one install folder, `WildCHUD`.
 
 WildCHUD is a class HUD addon for WoW Forever, based on CHUD 0.1.15 by LimJahey1337. One movable display follows your spec: health and power bars, your spec's moves, your damage over time on the target, the procs your talents give, a utility row you can switch on, timers that keep running in combat, your class's buff reminders, and SpellActivationOverlay proc alerts built in. Supported classes: Priest, Hunter, Mage, Paladin, Warrior, Rogue, Shaman, Warlock and Druid.
 
@@ -12,11 +12,18 @@ Original CHUD code and art are (c) LimJahey1337, all rights reserved. See `WildC
 
 Install the `WildCHUD` folder from the ZIP into your `Interface/AddOns` folder. Do not install the ZIP file itself.
 
-- [WildCHUD 0.2.10](https://github.com/uncle-bone/CHUD/releases/download/v0.2.10/WildCHUD-0.2.10.zip)
+- [WildCHUD 0.2.11](https://github.com/uncle-bone/CHUD/releases/download/v0.2.11/WildCHUD-0.2.11.zip)
 
 If you used the old name, remove the old `CHUD` or `ClassHUD` folder before you install WildCHUD. Do not run CHUD and WildCHUD together; both include SpellActivationOverlay and can conflict. WildCHUD also includes SpellActivationOverlay, so disable the standalone `SpellActivationOverlay` add-on if it is installed.
 
 Open the menu with `/chud`, `/wildchud`, `/wchud`, or a left click on the new minimap button.
+
+## What's new in 0.2.11
+
+- Fixed the second proc overlay on Druids. WildCHUD's own Clearcasting brackets and the bundled SpellActivationOverlay both drew Clearcasting. Now the bundled SpellActivationOverlay skips its Clearcasting overlay while WildCHUD's Clearcasting display is on. The same fix applies to Shamans and Elemental Focus.
+- `/chud overlay on|off` switches between WildCHUD's Clearcasting display and the bundled SpellActivationOverlay Clearcasting overlay.
+- WildCHUD now keeps the game's own spell alerts off while its alert display is on, including after a game setting change. Turn off WildCHUD's SpellActivationOverlay alerts before you turn the game's alerts on.
+- Live in-game test is still needed.
 
 ## What's new in 0.2.10
 

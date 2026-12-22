@@ -1,8 +1,38 @@
 local AddonName,SAO=...
 local Module="overlay"
+-- WildCHUD 0.2.11: WildCHUD already draws Druid and Shaman Clearcasting itself (hud.cc brackets, or Plain's icon).
+-- The bundled SpellActivationOverlay must not draw its own Clearcasting overlay at the same time.
+local OWN_CC_SPELL={ DRUID=16870, SHAMAN=16246 }
+function SAO:OwnsClearcastingOverlay(spellID)
+if type(spellID)~='number' or _G.WildCHUDSAOExternal then
+return false
+end
+local _,class=UnitClass("player")
+if OWN_CC_SPELL[class]~=spellID then
+return false
+end
+local db=type(WildCHUDDB)=='table' and WildCHUDDB[class]
+return type(db)=='table' and db.overlay~=false
+end
+function SAO:SyncOwnClearcastingOverlay(buffID,owned)
+if type(buffID)~='number' or _G.WildCHUDSAOExternal then
+return
+end
+self:ForEachBucket(function(bucket)
+if bucket.spellID==buffID then
+bucket:checkOption()
+end
+end)
+if owned and self.Frame and self.HideOverlays then
+self.HideOverlays(self.Frame,buffID)
+end
+end
 function SAO:IsOverlayDiscardedByOption(auraID,optionIndex,optionAnyStacks)
 if (not WildCHUDSADB)then
 return false
+end
+if self:OwnsClearcastingOverlay(auraID)then
+return true
 end
 if (WildCHUDSADB.alert and not WildCHUDSADB.alert.enabled)then
 return true
