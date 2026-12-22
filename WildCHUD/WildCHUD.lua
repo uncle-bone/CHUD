@@ -1,4 +1,4 @@
--- WildCHUD 0.2.8. One display that follows your class and your spec.
+-- WildCHUD 0.2.10. One display that follows your class and your spec.
 -- WildCHUD is an edited copy of CHUD 0.1.15. Original code and art: LimJahey1337; see NOTICE.txt.
 -- (c) 2026 LimJahey1337, all rights reserved (see NOTICE.txt).
 -- WildCHUD's core (2026-10-23 [B]): the framework every class HUD shares, cut out of Priest HUD 0.1.1 so that one fix
@@ -39,6 +39,7 @@
 --                           Clearcasting proc
 --   /chud debug        the add-on's vitals in a copy box, for a bug report (WildCHUD_Debug.lua;
 --                           /wchuddebug runs it even when this file failed to load)
+--   /chud click on|off   click-to-cast buttons in all rows; per row: click top|bottom|util on|off
 --   /chud edit          edit mode straight away (again, or Done, closes it); not in combat
 --   /chud bind          keybinds: hover a HUD icon and press a key to bind that spot; Delete clears, Escape closes
 
@@ -56,7 +57,7 @@
 --   (/wchud is short for /chud)
 
 local ADDON, ns = ...
-local VERSION = "0.2.9"
+local VERSION = "0.2.10"
 local _, CLASS = UnitClass("player")
 local C = ns and ns.classes and ns.classes[CLASS]   -- the class's file (Classes\*.lua): what its specs show
 if not C then return end
@@ -1364,6 +1365,7 @@ end
 -- and gapUtil; a row with none set follows db.gap, the one setting before this (and what /chud gap N still sets for
 -- every row), so nothing moves on update.
 hud.ROWGAP = { top = "gapTop", bottom = "gapBottom", util = "gapUtil" }
+hud.CLICKROW = { top = "clickTop", bottom = "clickBottom", util = "clickUtil" }   -- 0.2.10: click buttons on/off for each icon row
 function hud.rowGap(piece)
   local k = hud.ROWGAP[piece]
   -- 2026-12-06 [B], his: Compact "should lock in the top/bottom row spacing": while it is on, each row's is the theme's
@@ -4360,7 +4362,8 @@ end
 -- Signature of what currently shows (out of combat), to know when to re-measure.
 hud.clickSigNow = function()
   local parts = { tostring(db.scale), tostring(db.x), tostring(db.y), tostring(hud.modeKey),
-    tostring(db.clickCast), tostring(db.showAlways), tostring(db.balance), tostring(db.healer) }
+    tostring(db.clickCast), tostring(db.clickTop), tostring(db.clickBottom), tostring(db.clickUtil),
+    tostring(db.showAlways), tostring(db.balance), tostring(db.healer) }
   for _, f in pairs(db.formShown or {}) do parts[#parts + 1] = tostring(f) end
   for li, list in ipairs({ slots, rowSlots, utilSlots }) do
     for i, s in ipairs(list) do
@@ -4399,6 +4402,7 @@ hud.armForm = function(form, rects, idx)
   local armKeys = (not C.forms) or form == (hud.keyLiveForm or hud.modeKey)
   for li, list in ipairs({ slots, rowSlots, utilSlots }) do
     local rowKey = hud.rowKeys[li]
+    local rowClick = clickOn and not (db[hud.CLICKROW[rowKey]] == false)
     for i, s in ipairs(list) do
       local r = rects[s]
       local kind, value
@@ -4417,7 +4421,7 @@ hud.armForm = function(form, rects, idx)
         end
       end
       local c
-      if kind and clickOn then
+      if kind and rowClick then
         c = hud.clickButton(s, form)   -- only slots that show in this form get a button
         local k = r.scale / uiScale
         local x = math.floor(r.l * k + 0.5)
@@ -7840,6 +7844,18 @@ local function buildMenu()
   m.minimap = check("Show minimap button", function(v) quietly("minimap " .. (v and "on" or "off")) end)
   -- 0.1.3: Druid HUD's box (the same /chud overlay): the brackets, or Plain's icon
   if C.clearcasting and not C.forms then m.overlay = check("Track Clearcasting procs", function(v) quietly("overlay " .. (v and "on" or "off")) end) end
+  -- Personal addition: click-to-cast buttons on/off for each icon row (the same /chud click top|bottom|util on|off).
+  heading("Clickable buttons")
+  m.clickTop = check("Top row", function(v) quietly("click top " .. (v and "on" or "off")) end, 16)
+  m.clickTop.piece = "top"
+  m.clickBottom = check("Bottom row", function(v) quietly("click bottom " .. (v and "on" or "off")) end, 150)
+  m.clickBottom.piece = "bottom"
+  y = y - 26
+  if not C.NO_UTIL then
+    m.clickUtil = check("Utility row", function(v) quietly("click util " .. (v and "on" or "off")) end, 16)
+    m.clickUtil.piece = "util"
+    y = y - 26
+  end
   -- 2.4.1, his: "'Unlock' is a check button on the main menu. edit is the advanced mode." (the same /chud
   -- unlock and lock)
   -- 2.4.1, his: "lets invert unlock to lock. so its checked by default". Unticked = drag the HUD.
@@ -8054,6 +8070,14 @@ refreshMenu = function()
   if menu.minimap then menu.minimap:SetChecked(db.minimap ~= false) end
   if menu.overlay then menu.overlay:SetChecked(db.overlay and true or false) end
   if menu.pips then menu.pips:SetChecked(db.pips ~= false) end   -- Druid HUD 2.4.6
+  if menu.clickTop then   -- 0.2.10: click buttons for each row
+    local master = db.clickCast ~= false
+    for _, c in pairs({ menu.clickTop, menu.clickUtil, menu.clickBottom }) do
+      c:SetChecked(master and db[hud.CLICKROW[c.piece]] ~= false)
+      c:SetEnabled(master)
+      c.label:SetFontObject(master and "GameFontHighlight" or "GameFontDisable")
+    end
+  end
   if menu.anim then   -- Druid HUD 2.3.0: live in the Wildshape theme only
     local ws = db.theme == "wildshape"
     menu.anim:SetChecked(db.anim ~= false)
@@ -8220,13 +8244,23 @@ SlashCmdList["WILDCHUD"] = function(msg)
     if name then hud.removeCustom(hud.layoutForm(), name); say("removed custom icon: " .. name)
     else say("spell not found in the custom list.") end
   elseif cmd == "click" then
-    if arg == "on" or arg == "off" then
-      db.clickCast = arg == "on"
+    local a, b = msg:match("^%s*%S*%s*(%S*)%s*(%S*)")
+    a = (a or ""):lower(); b = (b or ""):lower()
+    local piece = ({ top = "top", bottom = "bottom", util = "util", utility = "util" })[a]
+    if piece == "util" and C.NO_UTIL then piece = nil end
+    local rk = piece and hud.CLICKROW[piece]
+    if rk and (b == "on" or b == "off") then
+      db[rk] = (b == "off") and false or nil
       hud.clickSig, hud.clickNext, hud.clickArmKey = nil, nil, nil
       if InCombatLockdown and InCombatLockdown() then hud.hideAllClicks() else hud.ensureClicks(true) end
-      say("click-to-cast: " .. arg .. " (out of combat only).")
+      say((piece == "top" and "top row" or piece == "util" and "utility row" or "bottom row") .. " click buttons: " .. b .. " (out of combat only).")
+    elseif a == "on" or a == "off" then
+      db.clickCast = a == "on"
+      hud.clickSig, hud.clickNext, hud.clickArmKey = nil, nil, nil
+      if InCombatLockdown and InCombatLockdown() then hud.hideAllClicks() else hud.ensureClicks(true) end
+      say("click-to-cast: " .. a .. " (out of combat only).")
     else
-      say("click-to-cast is " .. ((db.clickCast == false) and "off" or "on") .. " (out of combat only). /chud click on|off")
+      say("click-to-cast is " .. ((db.clickCast == false) and "off" or "on") .. " (out of combat only). /chud click on|off, or /chud click top|bottom|util on|off")
     end
   elseif cmd == "custom" then
     local list = (db and db.custom and db.custom[hud.layoutForm()]) or {}

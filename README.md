@@ -1,8 +1,8 @@
 # WildCHUD
 
-> **[Download WildCHUD 0.2.9 - Latest Stable](https://github.com/uncle-bone/CHUD/releases/download/v0.2.9/WildCHUD-0.2.9.zip)** ([release notes](https://github.com/uncle-bone/CHUD/releases/tag/v0.2.9))
+> **[Download WildCHUD 0.2.10 - Latest Stable](https://github.com/uncle-bone/CHUD/releases/download/v0.2.10/WildCHUD-0.2.10.zip)** ([release notes](https://github.com/uncle-bone/CHUD/releases/tag/v0.2.10))
 
-**Latest stable release: WildCHUD 0.2.9 for World of Warcraft Forever (interface 16001).** The package contains one install folder, `WildCHUD`.
+**Latest stable release: WildCHUD 0.2.10 for World of Warcraft Forever (interface 16001).** The package contains one install folder, `WildCHUD`.
 
 WildCHUD is a class HUD addon for WoW Forever, based on CHUD 0.1.15 by LimJahey1337. One movable display follows your spec: health and power bars, your spec's moves, your damage over time on the target, the procs your talents give, a utility row you can switch on, timers that keep running in combat, your class's buff reminders, and SpellActivationOverlay proc alerts built in. Supported classes: Priest, Hunter, Mage, Paladin, Warrior, Rogue, Shaman, Warlock and Druid.
 
@@ -12,11 +12,18 @@ Original CHUD code and art are (c) LimJahey1337, all rights reserved. See `WildC
 
 Install the `WildCHUD` folder from the ZIP into your `Interface/AddOns` folder. Do not install the ZIP file itself.
 
-- [WildCHUD 0.2.9](https://github.com/uncle-bone/CHUD/releases/download/v0.2.9/WildCHUD-0.2.9.zip)
+- [WildCHUD 0.2.10](https://github.com/uncle-bone/CHUD/releases/download/v0.2.10/WildCHUD-0.2.10.zip)
 
 If you used the old name, remove the old `CHUD` or `ClassHUD` folder before you install WildCHUD. Do not run CHUD and WildCHUD together; both include SpellActivationOverlay and can conflict. WildCHUD also includes SpellActivationOverlay, so disable the standalone `SpellActivationOverlay` add-on if it is installed.
 
 Open the menu with `/chud`, `/wildchud`, `/wchud`, or a left click on the new minimap button.
+
+## What's new in 0.2.10
+
+- Added one on/off option for clickable buttons on each icon row: **Top row**, **Utility row** and **Bottom row**. Find them under **Clickable buttons** in the `/chud` menu.
+- Added `/chud click top|bottom|util on|off` to change one row from chat. `/chud click on|off` still turns all click-to-cast buttons on or off.
+- Keybind buttons keep working when clickable buttons are off for a row.
+- Live in-game test is still needed.
 
 ## What's new in 0.2.9
 
@@ -101,7 +108,8 @@ Open `/chud`, then click **Edit**. The proc and debuff bar is inside the green H
 - `/chud side on|off|horizontal|vertical` - turn the proc and debuff bar or change its direction
 - `/chud theme <name>` - change the theme
 - `/chud combo bar|circles|diamonds|squares|stars` - change the combo point style
-- `/chud click on|off` - click-to-cast
+- `/chud click on|off` - click-to-cast for all rows
+- `/chud click top|bottom|util on|off` - click-to-cast buttons for one row
 - `/chud test` - light every tracker for 15 seconds
 - `/chud minimap on|off` - show or hide the minimap button
 - `/chud check` - run the built-in self-check
