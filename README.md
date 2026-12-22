@@ -1,8 +1,8 @@
 # CHUD
 
-> **[Download CHUD 0.1.14 - Latest Stable](https://github.com/uncle-bone/CHUD/releases/download/v0.1.14/CHUD-0.1.14.zip)** ([release notes](https://github.com/uncle-bone/CHUD/releases/tag/v0.1.14))
+> **[Download CHUD 0.1.15 - Latest Stable](https://github.com/uncle-bone/CHUD/releases/download/v0.1.15/CHUD-0.1.15.zip)** ([release notes](https://github.com/uncle-bone/CHUD/releases/tag/v0.1.15))
 
-**Latest stable release: 0.1.14 for World of Warcraft Forever (interface 16001).** The package contains one install folder, `CHUD`.
+**Latest stable release: 0.1.15 for World of Warcraft Forever (interface 16001).** The package contains one install folder, `CHUD`.
 
 CHUD is a class HUD addon for WoW Forever. One movable display follows your spec: health and power bars, your spec's moves, your damage over time on the target, the procs your talents give, a utility row you can switch on, timers that keep running in combat, your class's buff reminders, and SpellActivationOverlay proc alerts built in. Supported classes: Priest, Hunter, Mage, Paladin, Warrior, Rogue, Shaman, Warlock and Druid.
 
@@ -10,11 +10,15 @@ CHUD is a class HUD addon for WoW Forever. One movable display follows your spec
 
 Install the `CHUD` folder from the ZIP into your `Interface/AddOns` folder. Do not install the ZIP file itself.
 
-- [CHUD 0.1.14](https://github.com/uncle-bone/CHUD/releases/download/v0.1.14/CHUD-0.1.14.zip)
+- [CHUD 0.1.15](https://github.com/uncle-bone/CHUD/releases/download/v0.1.15/CHUD-0.1.15.zip)
 
 This is the stable release of CHUD. If you used the old name, remove the old `ClassHUD` folder and the standalone `SpellActivationOverlay` folder before you install CHUD.
 
 Open the menu with `/chud` or `/classhud`. The old `/classhud` commands still work.
+
+## What's new in 0.1.15
+
+- Fixed a load error in 0.1.14: `CHUD.lua` used `hud` before it was created. The addon loads again.
 
 ## What's new in 0.1.14
 

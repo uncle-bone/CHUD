@@ -1,4 +1,4 @@
--- CHUD 0.1.14. One display that follows your class and your spec.
+-- CHUD 0.1.15. One display that follows your class and your spec.
 -- (c) 2026 LimJahey1337, all rights reserved (see NOTICE.txt).
 -- CHUD's core (2026-10-23 [B]): the framework every class HUD shares, cut out of Priest HUD 0.1.1 so that one fix
 -- reaches CHUD and every class HUD built from it. His rule, 2026-10-23 [B]: "a fix for class hud fixes its
@@ -54,7 +54,7 @@
 --   (/chud is short for /classhud)
 
 local ADDON, ns = ...
-local VERSION = "0.1.14"
+local VERSION = "0.1.15"
 local _, CLASS = UnitClass("player")
 local C = ns and ns.classes and ns.classes[CLASS]   -- the class's file (Classes\*.lua): what its specs show
 if not C then return end
@@ -208,12 +208,12 @@ end
 -- slot keeps per-slot state.
 local MODES = C.MODES
 local BUFFROW = C.BUFFROW
-hud.hasCombo = false
-for _, m in pairs(MODES) do if m.combo then hud.hasCombo = true end end
 ---------------------------------------------------------------------------------------------
 -- Frames.
 ---------------------------------------------------------------------------------------------
 local hud = CreateFrame("Frame", "CHUDFrame", UIParent)
+hud.hasCombo = false
+for _, m in pairs(MODES) do if m.combo then hud.hasCombo = true end end
 hud.LOC = LOC   -- the dry run's window on the language table
 -- CHUD 0.1.0 (Druid): what the displays are called in the menus (Druid HUD's forms, everyone else's specs), and
 -- the edit window's extra height for the druid's Caster art row

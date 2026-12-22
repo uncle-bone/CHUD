@@ -2,7 +2,7 @@
 ## Title: CHUD
 ## Notes: One display for every class that follows your spec: health and power bars, your spec's moves, your damage over time on the target, the procs your talents give, a utility row you can switch on, timers that keep running in combat, your class's buff reminders, and nine looks (Radiant, Plain, Smooth, Forged Iron, Flat, Crimson, Azure, Emerald, Violet), plus Wildshape for druids, four combo point styles (bar, circles, diamonds, squares), a proc and debuff bar for every class, and SpellActivationOverlay's proc alerts built in (+SAO for its options). Classes so far: Priest, Hunter, Mage, Paladin, Warrior, Rogue, Shaman, Warlock, Druid. /chud opens the menu.
 ## Author: LimJahey1337
-## Version: 0.1.14
+## Version: 0.1.15
 ## X-License: All Rights Reserved
 ## IconTexture: Interface\\Icons\\INV_Misc_Book_09
 ## SavedVariables: CHUDDB, ClassHUDDB, SpellActivationOverlayDB
