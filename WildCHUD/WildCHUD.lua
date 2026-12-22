@@ -1,4 +1,4 @@
--- WildCHUD 0.2.2. One display that follows your class and your spec.
+-- WildCHUD 0.2.3. One display that follows your class and your spec.
 -- WildCHUD is an edited copy of CHUD 0.1.15. Original code and art: LimJahey1337; see NOTICE.txt.
 -- (c) 2026 LimJahey1337, all rights reserved (see NOTICE.txt).
 -- WildCHUD's core (2026-10-23 [B]): the framework every class HUD shares, cut out of Priest HUD 0.1.1 so that one fix
@@ -56,7 +56,7 @@
 --   (/wchud is short for /chud)
 
 local ADDON, ns = ...
-local VERSION = "0.2.2"
+local VERSION = "0.2.3"
 local _, CLASS = UnitClass("player")
 local C = ns and ns.classes and ns.classes[CLASS]   -- the class's file (Classes\*.lua): what its specs show
 if not C then return end
@@ -78,17 +78,6 @@ local secret = issecretvalue or function() return false end
 -- The secret test must come first: comparing a secret value with anything, nil included,
 -- is itself the error.
 local function plain(v) if secret(v) or v == nil then return nil end return v end
--- WildCHUD 0.2.2: copy a saved settings table from CHUD once, including every spec and Druid form.
-hud.copyTable = function(t, seen)
-  if type(t) ~= "table" then return t end
-  seen = seen or {}
-  if seen[t] then return seen[t] end
-  local out = {}
-  seen[t] = out
-  for k, v in pairs(t) do out[hud.copyTable(k, seen)] = hud.copyTable(v, seen) end
-  return out
-end
-
 local MANA = (Enum and Enum.PowerType and Enum.PowerType.Mana) or 0
 -- The class's power (its file: C.POWER, "Mana" unless it says Rage or Energy), for edit mode's preview and its box
 local POWER = (Enum and Enum.PowerType and Enum.PowerType[C.POWER or "Mana"]) or ({ Mana = 0, Rage = 1, Energy = 3 })[C.POWER or "Mana"]
@@ -226,6 +215,16 @@ local BUFFROW = C.BUFFROW
 local hud = CreateFrame("Frame", "WildCHUDFrame", UIParent)
 hud.hasCombo = false
 for _, m in pairs(MODES) do if m.combo then hud.hasCombo = true end end
+-- WildCHUD 0.2.2: copy a saved settings table from CHUD once, including every spec and Druid form.
+hud.copyTable = function(t, seen)
+  if type(t) ~= "table" then return t end
+  seen = seen or {}
+  if seen[t] then return seen[t] end
+  local out = {}
+  seen[t] = out
+  for k, v in pairs(t) do out[hud.copyTable(k, seen)] = hud.copyTable(v, seen) end
+  return out
+end
 hud.LOC = LOC   -- the dry run's window on the language table
 -- WildCHUD 0.1.0 (Druid): what the displays are called in the menus (Druid HUD's forms, everyone else's specs), and
 -- the edit window's extra height for the druid's Caster art row
