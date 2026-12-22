@@ -1,0 +1,38 @@
+WildCHUD - notices
+==================
+
+WildCHUD is an edited copy of CHUD 0.1.15 by LimJahey1337. The original Lua
+code, .toc file and artwork are (c) 2026 LimJahey1337, all rights reserved;
+please ask the original author before reusing or redistributing any of it.
+WildCHUD changes the add-on name, frame names, saved settings, commands,
+default theme, theme list, combo point styles and branding. The Wild, Amber
+and Midnight palettes and the Stars combo point textures were added for
+WildCHUD.
+
+Code
+  The Lua code and .toc file are (c) LimJahey1337, all rights reserved. Free to download and
+  use in your game; please ask before reusing or redistributing any of it. CHUD is
+  built from the author's own Druid HUD.
+
+Artwork
+  The art in media\ is made for these add-ons and is (c) LimJahey1337, all rights reserved;
+  please ask before reusing it. That covers the Smooth and Radiant themes' art and the
+  Wildshape theme's own pieces (media\wildshape\: masks, glows, light, mist, bark, stars, the
+  race trims, the particle sprites). The combo-point socket and gem (CP_socket.tga,
+  CP_gem.tga) are drawn by code as a high-resolution redraw of Blizzard's combo point
+  (Interface\ComboFrame\ComboPoint); that design is Blizzard's.
+  The add-on also displays textures that are already part of the game client by referring to
+  them by name, path or file number: among them spell icons, the Clearcasting vines and
+  leaves, the Clearcasting brackets (the Nature's Grace art), the eclipse sun and moon, the
+  other spell-effect art the Wildshape theme arranges in game, and Blizzard's bar fills and
+  cast bar frame. Those files are not included here; they and their designs remain Blizzard
+  Entertainment's, used in a free add-on for World of Warcraft with credit, and are not
+  claimed by the author.
+
+Trademarks
+  World of Warcraft, Warcraft and Blizzard Entertainment are trademarks or registered
+  trademarks of Blizzard Entertainment, Inc. This add-on is not made, endorsed or supported by
+  Blizzard Entertainment.
+
+If a rights holder has any concern about anything in this add-on, contact the author through
+its CurseForge page and it will be changed or removed.

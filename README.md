@@ -1,51 +1,49 @@
-# CHUD
+# WildCHUD
 
-> **[Download CHUD 0.1.15 - Latest Stable](https://github.com/uncle-bone/CHUD/releases/download/v0.1.15/CHUD-0.1.15.zip)** ([release notes](https://github.com/uncle-bone/CHUD/releases/tag/v0.1.15))
+> **[Download WildCHUD 0.2.1 - Latest Stable](https://github.com/uncle-bone/CHUD/releases/download/v0.2.1/WildCHUD-0.2.1.zip)** ([release notes](https://github.com/uncle-bone/CHUD/releases/tag/v0.2.1))
 
-**Latest stable release: 0.1.15 for World of Warcraft Forever (interface 16001).** The package contains one install folder, `CHUD`.
+**Latest stable release: WildCHUD 0.2.1 for World of Warcraft Forever (interface 16001).** The package contains one install folder, `WildCHUD`.
 
-CHUD is a class HUD addon for WoW Forever. One movable display follows your spec: health and power bars, your spec's moves, your damage over time on the target, the procs your talents give, a utility row you can switch on, timers that keep running in combat, your class's buff reminders, and SpellActivationOverlay proc alerts built in. Supported classes: Priest, Hunter, Mage, Paladin, Warrior, Rogue, Shaman, Warlock and Druid.
+WildCHUD is a class HUD addon for WoW Forever, based on CHUD 0.1.15 by LimJahey1337. One movable display follows your spec: health and power bars, your spec's moves, your damage over time on the target, the procs your talents give, a utility row you can switch on, timers that keep running in combat, your class's buff reminders, and SpellActivationOverlay proc alerts built in. Supported classes: Priest, Hunter, Mage, Paladin, Warrior, Rogue, Shaman, Warlock and Druid.
+
+Original CHUD code and art are (c) LimJahey1337, all rights reserved. See `WildCHUD/NOTICE.txt`. The old CHUD source is saved on the `legacy-chud` branch and in the [CHUD 0.1.15 release](https://github.com/uncle-bone/CHUD/releases/tag/v0.1.15).
 
 ## Downloads
 
-Install the `CHUD` folder from the ZIP into your `Interface/AddOns` folder. Do not install the ZIP file itself.
+Install the `WildCHUD` folder from the ZIP into your `Interface/AddOns` folder. Do not install the ZIP file itself.
 
-- [CHUD 0.1.15](https://github.com/uncle-bone/CHUD/releases/download/v0.1.15/CHUD-0.1.15.zip)
+- [WildCHUD 0.2.1](https://github.com/uncle-bone/CHUD/releases/download/v0.2.1/WildCHUD-0.2.1.zip)
 
-This is the stable release of CHUD. If you used the old name, remove the old `ClassHUD` folder and the standalone `SpellActivationOverlay` folder before you install CHUD.
+If you used the old name, remove the old `CHUD` or `ClassHUD` folder before you install WildCHUD. Do not run CHUD and WildCHUD together; both include SpellActivationOverlay and can conflict.
 
-Open the menu with `/chud` or `/classhud`. The old `/classhud` commands still work.
+Open the menu with `/chud`. `/wildchud` and `/wchud` also work.
 
-## What's new in 0.1.15
+## What's new in 0.2.1
 
-- Fixed a load error in 0.1.14: `CHUD.lua` used `hud` before it was created. The addon loads again.
+- The proc and debuff bar now docks inside the HUD container. It moves and scales with the HUD, and the green edit area covers it.
+- `/chud` is now the main command to open settings. `/wildchud` and `/wchud` still work.
+- `/chuddebug` opens the debug readout. `/wchuddebug` and `/wildchuddebug` still work.
+- Version 0.2.1 is the first public WildCHUD release.
 
-## What's new in 0.1.14
+## Features from WildCHUD 0.2.0
 
-- Added four palette themes: **Crimson**, **Azure**, **Emerald** and **Violet**. Each tints the icon frames and glow.
-- Added the **Flat** theme: a clean, low-glow version of Smooth.
-- Added combo point styles: **Bar** (default), **Circles**, **Diamonds** and **Squares**. Pick one in the menu under **Combo points**, or use `/chud combo bar|circles|diamonds|squares`. The style also changes the floating combo points on the target nameplate.
-- Added floating combo points for Rogues, on the target nameplate.
-- The proc and debuff bar now also shows Clearcasting-style buffs and cast procs such as Nature's Grace. In combat, Blizzard's aura mirrors draw over fixed slot placeholders so procs stay visible when auras cannot be read.
-- The proc and debuff bar icons now use the active theme frame and glow.
-- Audit fixes: the Shaman totem weapon cache no longer shares a table with the totem icon cache; side bar icons sit under Blizzard's aura mirrors.
-- Kept all earlier features: CHUD naming, click-to-cast, keybinds, spellbook and macro drag-drop, edit mode reorder and remove, green health bar, Warlock support and bundled SpellActivationOverlay 3.2.4.
+- New default theme **Wild**: deep forest green with a soft green glow.
+- Extra themes **Amber** and **Midnight**: twelve looks in total.
+- New **Stars** combo point style, with matching floating combo points on the target nameplate: five styles in total.
+- WildCHUD has its own saved settings (`WildCHUDDB` and `WildCHUDSADB`) and its own frame names.
+- All CHUD 0.1.15 features: all nine classes, combo styles, proc and debuff bar, click-to-cast, keybinds, spellbook and macro drag-drop, edit mode reorder and remove, green health bar, floating combo points, Wildshape for Druids and bundled SpellActivationOverlay 3.2.4.
 
 ## Themes and combo styles
 
-- Themes: `/chud theme radiant|plain|smooth|forged|flat|crimson|azure|emerald|violet` (Druids also have `wildshape`).
-- Combo styles: `/chud combo bar|circles|diamonds|squares`.
+- Themes: `/chud theme wild|radiant|plain|smooth|forged|flat|crimson|azure|emerald|violet|amber|midnight` (Druids also have `wildshape`).
+- Combo styles: `/chud combo bar|circles|diamonds|squares|stars`.
 - The menu has the same lists in the **Theme** and **Combo points** dropdowns.
 
 ## Proc and debuff bar
 
-The movable proc and debuff bar works for all nine classes. It shows short proc buffs (`stacks` slots), passive target debuffs gated by talents (for example Demonic Brand, Fire Vulnerability, Winter's Chill and Shadow Weaving), Clearcasting-style buffs and cast procs such as Nature's Grace. It does not show normal damage over time spells such as Corruption.
+The movable proc and debuff bar works for all nine classes. It shows short proc buffs, passive target debuffs gated by talents, Clearcasting-style buffs and cast procs such as Nature's Grace. It does not show normal damage over time spells such as Corruption.
 
-Open `/chud`, then click **Edit**. The proc and debuff bar has its own blue box in edit mode. Drag the box to move the bar. Click **Proc bar: horizontal** or **Proc bar: vertical** on the edit bar to turn it. Use the **Hide** box beside the bar to hide it, or the **Proc and debuff bar** option in the menu.
-
-Drag a spell or macro from the spellbook or action bar onto a HUD row to add it. Drag an icon off every row to remove it. Click an icon in edit mode to hide or show it, and Shift+drag to move it along a row.
-
-Use **Bind keys** beside **Edit**, or `/chud bind`, to set click-to-cast keys. Hover an icon and press a key to bind that spot. Press Delete to clear a bound key, and Escape to close keybind mode.
+Open `/chud`, then click **Edit**. The proc and debuff bar is inside the green HUD area. Drag the blue proc bar box to move it, or drag green to move the whole HUD. Click **Proc bar: horizontal** or **Proc bar: vertical** on the edit bar to turn it.
 
 ## Commands
 
@@ -54,14 +52,14 @@ Use **Bind keys** beside **Edit**, or `/chud bind`, to set click-to-cast keys. H
 - `/chud bind on|off` - keybind mode
 - `/chud side on|off|horizontal|vertical` - turn the proc and debuff bar or change its direction
 - `/chud theme <name>` - change the theme
-- `/chud combo bar|circles|diamonds|squares` - change the combo point style
+- `/chud combo bar|circles|diamonds|squares|stars` - change the combo point style
 - `/chud click on|off` - click-to-cast
 - `/chud test` - light every tracker for 15 seconds
 - `/chud reset` - reset the addon settings
-- `/chud debug` - debug readout
+- `/chud debug` or `/chuddebug` - debug readout
 
 ## Notes
 
-- CHUD runs on WoW Forever. Check the TOC file for the current interface versions.
-- Lua 5.1 syntax checks passed for CHUD.lua and all class files. Live in-game behavior of the newest changes was not tested.
-- Original addon by LimJahey1337. Bundled SpellActivationOverlay is MIT licensed. See `CHUD/NOTICE.txt` and the license files in `CHUD/SAO` for details.
+- Lua 5.1 syntax checks passed for `WildCHUD.lua`, `WildCHUD_Debug.lua`, all class files, Wildshape files and SAO files.
+- Live in-game behavior of the newest changes was not tested.
+- Bundled SpellActivationOverlay is MIT licensed. See `WildCHUD/NOTICE.txt` and the license files in `WildCHUD/SAO`.
