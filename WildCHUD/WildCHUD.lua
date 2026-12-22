@@ -1,4 +1,4 @@
--- WildCHUD 0.2.1. One display that follows your class and your spec.
+-- WildCHUD 0.2.2. One display that follows your class and your spec.
 -- WildCHUD is an edited copy of CHUD 0.1.15. Original code and art: LimJahey1337; see NOTICE.txt.
 -- (c) 2026 LimJahey1337, all rights reserved (see NOTICE.txt).
 -- WildCHUD's core (2026-10-23 [B]): the framework every class HUD shares, cut out of Priest HUD 0.1.1 so that one fix
@@ -56,7 +56,7 @@
 --   (/wchud is short for /chud)
 
 local ADDON, ns = ...
-local VERSION = "0.2.1"
+local VERSION = "0.2.2"
 local _, CLASS = UnitClass("player")
 local C = ns and ns.classes and ns.classes[CLASS]   -- the class's file (Classes\*.lua): what its specs show
 if not C then return end
@@ -78,6 +78,16 @@ local secret = issecretvalue or function() return false end
 -- The secret test must come first: comparing a secret value with anything, nil included,
 -- is itself the error.
 local function plain(v) if secret(v) or v == nil then return nil end return v end
+-- WildCHUD 0.2.2: copy a saved settings table from CHUD once, including every spec and Druid form.
+hud.copyTable = function(t, seen)
+  if type(t) ~= "table" then return t end
+  seen = seen or {}
+  if seen[t] then return seen[t] end
+  local out = {}
+  seen[t] = out
+  for k, v in pairs(t) do out[hud.copyTable(k, seen)] = hud.copyTable(v, seen) end
+  return out
+end
 
 local MANA = (Enum and Enum.PowerType and Enum.PowerType.Mana) or 0
 -- The class's power (its file: C.POWER, "Mana" unless it says Rage or Energy), for edit mode's preview and its box
@@ -7702,6 +7712,20 @@ SlashCmdList["WILDCHUD"] = function(msg)
   arg = (arg or ""):lower()
   if cmd == "" then
     toggleMenu()
+  elseif cmd == "importchud" or cmd == "copyfromchud" then
+    -- WildCHUD 0.2.2: copy all saved settings from CHUD again, then reload.
+    local src = CHUDDB or ClassHUDDB
+    if type(src) == "table" then
+      local copy = hud.copyTable(src)
+      copy.__chudCopied = true
+      WildCHUDDB = copy
+      if type(SpellActivationOverlayDB) == "table" and not WildCHUDSADB then
+        WildCHUDSADB = hud.copyTable(SpellActivationOverlayDB)
+      end
+      say("CHUD settings copied to WildCHUD. Reload the UI (/reload) to use them.")
+    else
+      say("CHUD saved settings are not loaded. Enable CHUD for one login, or copy CHUD's SavedVariables file to WildCHUD.lua, then use /chud importchud.")
+    end
   elseif cmd == "addicon" then
     -- personal addition: /chud addicon <spell name or ID> [cd|active|buff|debuff|hot|usable]
     local rest = msg:match("^%s*%S+%s+(.+)$") or ""
@@ -7980,6 +8004,18 @@ f:RegisterUnitEvent("UNIT_SPELLCAST_SENT", "player")
 f:SetScript("OnEvent", function(self, event, a1, a2, a3, a4)
   if event == "ADDON_LOADED" then
     if a1 ~= ADDON then return end
+    -- WildCHUD 0.2.2: one-time copy of settings from CHUD, including every spec and form layout.
+    if not (type(WildCHUDDB) == "table" and WildCHUDDB.__chudCopied) then
+      local src = CHUDDB or ClassHUDDB
+      if type(src) == "table" then
+        local copy = hud.copyTable(src)
+        copy.__chudCopied = true
+        WildCHUDDB = copy
+        if type(SpellActivationOverlayDB) == "table" and not WildCHUDSADB then
+          WildCHUDSADB = hud.copyTable(SpellActivationOverlayDB)
+        end
+      end
+    end
     WildCHUDDB = WildCHUDDB or {}
     db = WildCHUDDB
     -- WildCHUD keeps each class's settings apart: the specs' keys repeat across classes (holy, protection)

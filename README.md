@@ -1,10 +1,10 @@
 # WildCHUD
 
-> **[Download WildCHUD 0.2.1 - Latest Stable](https://github.com/uncle-bone/CHUD/releases/download/v0.2.1/WildCHUD-0.2.1.zip)** ([release notes](https://github.com/uncle-bone/CHUD/releases/tag/v0.2.1))
+> **[Download WildCHUD 0.2.2 - Latest Stable](https://github.com/uncle-bone/CHUD/releases/download/v0.2.2/WildCHUD-0.2.2.zip)** ([release notes](https://github.com/uncle-bone/CHUD/releases/tag/v0.2.2))
 
-**Latest stable release: WildCHUD 0.2.1 for World of Warcraft Forever (interface 16001).** The package contains one install folder, `WildCHUD`.
+**Latest stable release: WildCHUD 0.2.2 for World of Warcraft Forever (interface 16001).** The package contains one install folder, `WildCHUD`.
 
-WildCHUD is a class HUD addon for WoW Forever. One movable display follows your spec: health and power bars, your spec's moves, your damage over time on the target, the procs your talents give, a utility row you can switch on, timers that keep running in combat, your class's buff reminders, and SpellActivationOverlay proc alerts built in. Supported classes: Priest, Hunter, Mage, Paladin, Warrior, Rogue, Shaman, Warlock and Druid.
+WildCHUD is a class HUD addon for WoW Forever, based on CHUD 0.1.15 by LimJahey1337. One movable display follows your spec: health and power bars, your spec's moves, your damage over time on the target, the procs your talents give, a utility row you can switch on, timers that keep running in combat, your class's buff reminders, and SpellActivationOverlay proc alerts built in. Supported classes: Priest, Hunter, Mage, Paladin, Warrior, Rogue, Shaman, Warlock and Druid.
 
 Original CHUD code and art are (c) LimJahey1337, all rights reserved. See `WildCHUD/NOTICE.txt`. The old CHUD source is saved on the `legacy-chud` branch and in the [CHUD 0.1.15 release](https://github.com/uncle-bone/CHUD/releases/tag/v0.1.15).
 
@@ -12,18 +12,23 @@ Original CHUD code and art are (c) LimJahey1337, all rights reserved. See `WildC
 
 Install the `WildCHUD` folder from the ZIP into your `Interface/AddOns` folder. Do not install the ZIP file itself.
 
-- [WildCHUD 0.2.1](https://github.com/uncle-bone/CHUD/releases/download/v0.2.1/WildCHUD-0.2.1.zip)
+- [WildCHUD 0.2.2](https://github.com/uncle-bone/CHUD/releases/download/v0.2.2/WildCHUD-0.2.2.zip)
 
 If you used the old name, remove the old `CHUD` or `ClassHUD` folder before you install WildCHUD. Do not run CHUD and WildCHUD together; both include SpellActivationOverlay and can conflict.
 
 Open the menu with `/chud`. `/wildchud` and `/wchud` also work.
+
+## What's new in 0.2.2
+
+- One-time copy of settings from CHUD to WildCHUD. It copies all specs, every Druid form layout, hidden icons, and SpellActivationOverlay options.
+- The copy runs once on the first login when CHUD's saved settings are loaded. `/chud importchud` copies again and asks you to reload (`/reload`).
+- If CHUD is not installed, copy `WTF/Account/<Account>/SavedVariables/CHUD.lua` to `WildCHUD.lua` in the same folder, then log in or run `/chud importchud`.
 
 ## What's new in 0.2.1
 
 - The proc and debuff bar now docks inside the HUD container. It moves and scales with the HUD, and the green edit area covers it.
 - `/chud` is now the main command to open settings. `/wildchud` and `/wchud` still work.
 - `/chuddebug` opens the debug readout. `/wchuddebug` and `/wildchuddebug` still work.
-- Version 0.2.1 is the first public WildCHUD release.
 
 ## Features from WildCHUD 0.2.0
 
@@ -55,6 +60,7 @@ Open `/chud`, then click **Edit**. The proc and debuff bar is inside the green H
 - `/chud combo bar|circles|diamonds|squares|stars` - change the combo point style
 - `/chud click on|off` - click-to-cast
 - `/chud test` - light every tracker for 15 seconds
+- `/chud importchud` - copy CHUD settings to WildCHUD once, then reload (`/reload`)
 - `/chud reset` - reset the addon settings
 - `/chud debug` or `/chuddebug` - debug readout
 
