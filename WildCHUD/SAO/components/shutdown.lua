@@ -52,10 +52,10 @@ return WildCHUDSADB~=nil
 end,
 Text=SAO:disableWhenInstalled("Spell".."ActivationOverlay"),
 OnValueChanged=function(self,checked)
-WildCHUDSADB.disableIfSAO=checked
+if WildCHUDSADB then WildCHUDSADB.disableIfSAO=checked end
 end,
 IsDisabled=function()
-return WildCHUDSADB.disableIfSAO==true or WildCHUDSADB.disableIfSAO==nil
+return WildCHUDSADB==nil or WildCHUDSADB.disableIfSAO==true or WildCHUDSADB.disableIfSAO==nil
 end,
 }
 }
@@ -94,8 +94,53 @@ end,
 local Shutdown={
 TriggeredCategories={},
 CurrentCategory=nil,
+ExternalProvider=nil,
 }
+local externalAddons={ "SpellActivationOverlay", "CHUD", "ClassHUD" }
+local standaloneByClass={ PRIEST="PriestHUD", HUNTER="HunterHUD", MAGE="MageHUD", PALADIN="PaladinHUD", WARRIOR="WarriorHUD", ROGUE="RogueHUD", SHAMAN="ShamanHUD", WARLOCK="WarlockHUD", DRUID="DruidHUD" }
+local function isAddonLoaded(name)
+local api=C_AddOns and C_AddOns.IsAddOnLoaded or IsAddOnLoaded
+if not api or not name then
+return false
+end
+local ok,loaded=pcall(api,name)
+return ok and loaded and true or false
+end
+local function findExternalProvider()
+if _G.WildCHUDSAOExternal then
+return _G.WildCHUDSAOExternal
+end
+for _,name in ipairs(externalAddons)do
+if isAddonLoaded(name)then
+return name
+end
+end
+if type(UnitClass)=="function" then
+local _,classFile=UnitClass("player")
+local standalone=classFile and standaloneByClass[classFile]
+if standalone and isAddonLoaded(standalone)then
+return standalone
+end
+end
+return nil
+end
+function Shutdown:UseExternalProvider()
+if not self.ExternalProvider then
+local name=findExternalProvider()
+if name then
+self.ExternalProvider=name
+_G.WildCHUDSAOExternal=name
+if SAO.becauseOf then
+self:EnableCategory("SAO_INSTALLED")
+end
+end
+end
+return self.ExternalProvider
+end
 function Shutdown:IsAddonDisabled()
+if self:UseExternalProvider() then
+return true
+end
 local category=self.CurrentCategory
 if not category then
 return false

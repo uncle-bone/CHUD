@@ -1,4 +1,4 @@
--- WildCHUD 0.2.6. One display that follows your class and your spec.
+-- WildCHUD 0.2.7. One display that follows your class and your spec.
 -- WildCHUD is an edited copy of CHUD 0.1.15. Original code and art: LimJahey1337; see NOTICE.txt.
 -- (c) 2026 LimJahey1337, all rights reserved (see NOTICE.txt).
 -- WildCHUD's core (2026-10-23 [B]): the framework every class HUD shares, cut out of Priest HUD 0.1.1 so that one fix
@@ -56,13 +56,24 @@
 --   (/wchud is short for /chud)
 
 local ADDON, ns = ...
-local VERSION = "0.2.6"
+local VERSION = "0.2.7"
 local _, CLASS = UnitClass("player")
 local C = ns and ns.classes and ns.classes[CLASS]   -- the class's file (Classes\*.lua): what its specs show
 if not C then return end
+-- WildCHUD 0.2.7: stop double overlays. If another add-on also loads SpellActivationOverlay (the standalone add-on,
+-- old CHUD, or a class HUD), WildCHUD's built-in copy shuts down and leaves one display.
+local function addonLoaded(name)
+  local api = (C_AddOns and C_AddOns.IsAddOnLoaded) or IsAddOnLoaded
+  if not api or not name then return false end
+  local ok, loaded = pcall(api, name)
+  return ok and loaded and true or false
+end
+if addonLoaded("SpellActivationOverlay") then _G.WildCHUDSAOExternal = "SpellActivationOverlay"
+elseif addonLoaded("CHUD") then _G.WildCHUDSAOExternal = "CHUD"
+elseif addonLoaded("ClassHUD") then _G.WildCHUDSAOExternal = "ClassHUD" end
 -- WildCHUD steps aside for a class whose own HUD is loaded (the TOC's OptionalDeps load those first), so no one sees
 -- two HUDs
-if C.standalone and C_AddOns and C_AddOns.IsAddOnLoaded and C_AddOns.IsAddOnLoaded(C.standalone) then return end
+if C.standalone and addonLoaded(C.standalone) then _G.WildCHUDSAOExternal = C.standalone; return end
 
 local defaults = { x = 0, y = -140, scale = 1.3, locked = true, shown = true, theme = "wild", gap = 6, mirrors = true, showAlways = true, nametags = true, nameSize = 7, opacity = 1, spec = "auto", overlay = true, side = true, comboStyle = "bar", minimap = true }   -- Druid HUD 2.4.6's, less its druid settings; 0.2.0: spec; 0.1.3: overlay (Clearcasting); personal: side (extra bar), comboStyle (combo row look)
 -- WildCHUD 0.1.0 (Druid, 2026-10-23 [B]): Druid HUD's own settings for a class file that switches its pieces on: the
@@ -7505,6 +7516,9 @@ function hud.selfCheck()
     type(WildCHUDSADB) == "table" and "loaded" or "not saved yet")
   add(type(SpellActivationOverlay_OnLoad) == "function" and _G.SpellActivationOverlayAddonFrame and "ok" or "warn",
     "SpellActivationOverlay", type(SpellActivationOverlay_OnLoad) == "function" and "loaded" or "not loaded")
+  local extSao = _G.WildCHUDSAOExternal
+  if extSao then add("warn", "SpellActivationOverlay provider", extSao .. " is also loaded; WildCHUD built-in copy is off")
+  else add("ok", "SpellActivationOverlay provider", "WildCHUD built-in copy active") end
   if isLoaded("CHUD") or isLoaded("ClassHUD") then
     add("fail", "addon conflict", "CHUD is also loaded. Disable it.")
   else
@@ -8538,7 +8552,11 @@ f:SetScript("OnEvent", function(self, event, a1, a2, a3, a4)
         return ok and v and true or false
       end
       if hasAddon("CHUD") or hasAddon("ClassHUD") then
-        say(T("CHUD is also loaded. CHUD and WildCHUD both include SpellActivationOverlay and can conflict. Disable CHUD."))
+        say(T("CHUD is also loaded. CHUD and WildCHUD both include SpellActivationOverlay. WildCHUD's built-in copy is off. Disable CHUD."))
+      elseif hasAddon("SpellActivationOverlay") then
+        say(T("Standalone SpellActivationOverlay is also loaded. WildCHUD's built-in copy is off. Disable standalone SpellActivationOverlay to use WildCHUD's copy and its settings."))
+      elseif _G.WildCHUDSAOExternal then
+        say(T("%s is also loaded. WildCHUD's built-in SpellActivationOverlay is off to prevent double procs."):format(_G.WildCHUDSAOExternal))
       end
     end
     if event == "PLAYER_ENTERING_WORLD" and not f.greeted then

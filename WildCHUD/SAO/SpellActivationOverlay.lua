@@ -11,6 +11,7 @@ local textCountdownScale=0
 local useSound=false
 function SpellActivationOverlay_OnLoad(self)
 SAO.Frame=self
+if SAO.Shutdown and SAO.Shutdown.UseExternalProvider then SAO.Shutdown:UseExternalProvider() end
 SAO.ShowAllOverlays=SpellActivationOverlay_ShowAllOverlays
 SAO.HideOverlays=SpellActivationOverlay_HideOverlays
 SAO.HideAllOverlays=SpellActivationOverlay_HideAllOverlays

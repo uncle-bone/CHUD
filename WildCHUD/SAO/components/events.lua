@@ -32,6 +32,7 @@ self:LearnNewSpell(spellID)
 end
 local warnedSaoVsNecrosis=false
 function SAO.ADDON_LOADED(self,addOnName,containsBindings)
+if SAO.Shutdown and SAO.Shutdown.UseExternalProvider then SAO.Shutdown:UseExternalProvider() end
 if warnedSaoVsNecrosis then
 return
 end
