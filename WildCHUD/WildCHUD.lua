@@ -1,4 +1,4 @@
--- WildCHUD 0.2.4. One display that follows your class and your spec.
+-- WildCHUD 0.2.5. One display that follows your class and your spec.
 -- WildCHUD is an edited copy of CHUD 0.1.15. Original code and art: LimJahey1337; see NOTICE.txt.
 -- (c) 2026 LimJahey1337, all rights reserved (see NOTICE.txt).
 -- WildCHUD's core (2026-10-23 [B]): the framework every class HUD shares, cut out of Priest HUD 0.1.1 so that one fix
@@ -56,7 +56,7 @@
 --   (/wchud is short for /chud)
 
 local ADDON, ns = ...
-local VERSION = "0.2.4"
+local VERSION = "0.2.5"
 local _, CLASS = UnitClass("player")
 local C = ns and ns.classes and ns.classes[CLASS]   -- the class's file (Classes\*.lua): what its specs show
 if not C then return end
@@ -7350,6 +7350,10 @@ local function buildMenu()
   m.title = m:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
   m.title:SetPoint("TOP", m, "TOP", 0, -5)
   m.title:SetText("WildCHUD " .. VERSION)
+  m.logo = m:CreateTexture(nil, "ARTWORK")   -- WildCHUD 0.2.5: addon icon in the menu header
+  m.logo:SetSize(24, 24)
+  m.logo:SetPoint("TOPLEFT", m, "TOPLEFT", 12, -4)
+  m.logo:SetTexture(MEDIA .. "WildCHUD_Icon.tga")
 
   local page, y   -- the page being built and its cursor
   local function heading(text)
