@@ -158,6 +158,8 @@ C.procIDs = { ["Vanish"] = { 11327, 11329 },   -- 0.1.0: Vanish 1856/1857 put 11
 
 -- Finishers' lengths by combo point (1-5), when the tooltip can't be read (the core's hud.cpDuration). Venom left
 -- 2026-11-10: no longer a finisher (1.60.1.70888).
+C.pips = true   -- personal: floating combo points on the target nameplate
+C.PIP_BUILDERS = { ["Sinister Strike"] = true, ["Mutilate"] = true, ["Hemorrhage"] = true, ["Ambush"] = true, ["Ghostly Strike"] = true, ["Premeditation"] = true }
 C.CP_FALLBACK = { ["Slice and Dice"] = { 9, 12, 15, 18, 21 }, ["Rupture"] = { 8, 10, 12, 14, 16 },
   ["Kidney Shot"] = { 1, 2, 3, 4, 5 } }
 

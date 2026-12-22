@@ -1,8 +1,8 @@
 # CHUD
 
-> **[Download CHUD 0.1.13 - Latest Stable](https://github.com/uncle-bone/CHUD/releases/download/v0.1.13/CHUD-0.1.13.zip)** ([release notes](https://github.com/uncle-bone/CHUD/releases/tag/v0.1.13))
+> **[Download CHUD 0.1.14 - Latest Stable](https://github.com/uncle-bone/CHUD/releases/download/v0.1.14/CHUD-0.1.14.zip)** ([release notes](https://github.com/uncle-bone/CHUD/releases/tag/v0.1.14))
 
-**Latest stable release: 0.1.13 for World of Warcraft Forever (interface 16001).** The package contains one install folder, `CHUD`.
+**Latest stable release: 0.1.14 for World of Warcraft Forever (interface 16001).** The package contains one install folder, `CHUD`.
 
 CHUD is a class HUD addon for WoW Forever. One movable display follows your spec: health and power bars, your spec's moves, your damage over time on the target, the procs your talents give, a utility row you can switch on, timers that keep running in combat, your class's buff reminders, and SpellActivationOverlay proc alerts built in. Supported classes: Priest, Hunter, Mage, Paladin, Warrior, Rogue, Shaman, Warlock and Druid.
 
@@ -10,24 +10,32 @@ CHUD is a class HUD addon for WoW Forever. One movable display follows your spec
 
 Install the `CHUD` folder from the ZIP into your `Interface/AddOns` folder. Do not install the ZIP file itself.
 
-- [CHUD 0.1.13](https://github.com/uncle-bone/CHUD/releases/download/v0.1.13/CHUD-0.1.13.zip)
+- [CHUD 0.1.14](https://github.com/uncle-bone/CHUD/releases/download/v0.1.14/CHUD-0.1.14.zip)
 
 This is the stable release of CHUD. If you used the old name, remove the old `ClassHUD` folder and the standalone `SpellActivationOverlay` folder before you install CHUD.
 
 Open the menu with `/chud` or `/classhud`. The old `/classhud` commands still work.
 
-## What's new in 0.1.13
+## What's new in 0.1.14
 
-- Renamed the addon to CHUD and added `/chud`.
-- Added click-to-cast on HUD icons, out of combat.
-- Added spell, item and spell-macro drops from the spellbook or action bars onto a HUD row.
-- Added keybind mode: hover an icon and press a key to bind that spot. Use **Bind keys** in the menu or `/chud bind`.
-- Added custom tracked icons, the green health bar option and Warlock support for all three specs.
-- Added a movable proc and passive-debuff bar. It can be horizontal or vertical, can be moved in edit mode, and tracks procs and passive target debuffs such as Demonic Brand, Decimation and Nightfall. It does not track normal damage over time spells such as Corruption.
-- Icons dragged off the HUD rows are now removed. Old off-screen floating icons are cleared on load.
-- Bundled SpellActivationOverlay 3.2.4 with the addon.
+- Added four palette themes: **Crimson**, **Azure**, **Emerald** and **Violet**. Each tints the icon frames and glow.
+- Added the **Flat** theme: a clean, low-glow version of Smooth.
+- Added combo point styles: **Bar** (default), **Circles**, **Diamonds** and **Squares**. Pick one in the menu under **Combo points**, or use `/chud combo bar|circles|diamonds|squares`. The style also changes the floating combo points on the target nameplate.
+- Added floating combo points for Rogues, on the target nameplate.
+- The proc and debuff bar now also shows Clearcasting-style buffs and cast procs such as Nature's Grace. In combat, Blizzard's aura mirrors draw over fixed slot placeholders so procs stay visible when auras cannot be read.
+- The proc and debuff bar icons now use the active theme frame and glow.
+- Audit fixes: the Shaman totem weapon cache no longer shares a table with the totem icon cache; side bar icons sit under Blizzard's aura mirrors.
+- Kept all earlier features: CHUD naming, click-to-cast, keybinds, spellbook and macro drag-drop, edit mode reorder and remove, green health bar, Warlock support and bundled SpellActivationOverlay 3.2.4.
 
-## Edit mode and the proc bar
+## Themes and combo styles
+
+- Themes: `/chud theme radiant|plain|smooth|forged|flat|crimson|azure|emerald|violet` (Druids also have `wildshape`).
+- Combo styles: `/chud combo bar|circles|diamonds|squares`.
+- The menu has the same lists in the **Theme** and **Combo points** dropdowns.
+
+## Proc and debuff bar
+
+The movable proc and debuff bar works for all nine classes. It shows short proc buffs (`stacks` slots), passive target debuffs gated by talents (for example Demonic Brand, Fire Vulnerability, Winter's Chill and Shadow Weaving), Clearcasting-style buffs and cast procs such as Nature's Grace. It does not show normal damage over time spells such as Corruption.
 
 Open `/chud`, then click **Edit**. The proc and debuff bar has its own blue box in edit mode. Drag the box to move the bar. Click **Proc bar: horizontal** or **Proc bar: vertical** on the edit bar to turn it. Use the **Hide** box beside the bar to hide it, or the **Proc and debuff bar** option in the menu.
 
@@ -41,6 +49,8 @@ Use **Bind keys** beside **Edit**, or `/chud bind`, to set click-to-cast keys. H
 - `/chud edit` - open or close edit mode
 - `/chud bind on|off` - keybind mode
 - `/chud side on|off|horizontal|vertical` - turn the proc and debuff bar or change its direction
+- `/chud theme <name>` - change the theme
+- `/chud combo bar|circles|diamonds|squares` - change the combo point style
 - `/chud click on|off` - click-to-cast
 - `/chud test` - light every tracker for 15 seconds
 - `/chud reset` - reset the addon settings
@@ -49,5 +59,5 @@ Use **Bind keys** beside **Edit**, or `/chud bind`, to set click-to-cast keys. H
 ## Notes
 
 - CHUD runs on WoW Forever. Check the TOC file for the current interface versions.
-- Package checks passed. Live in-game behavior of the newest changes was not tested.
+- Lua 5.1 syntax checks passed for CHUD.lua and all class files. Live in-game behavior of the newest changes was not tested.
 - Original addon by LimJahey1337. Bundled SpellActivationOverlay is MIT licensed. See `CHUD/NOTICE.txt` and the license files in `CHUD/SAO` for details.

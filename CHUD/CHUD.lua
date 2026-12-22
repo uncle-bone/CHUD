@@ -1,4 +1,4 @@
--- CHUD 0.1.13. One display that follows your class and your spec.
+-- CHUD 0.1.14. One display that follows your class and your spec.
 -- (c) 2026 LimJahey1337, all rights reserved (see NOTICE.txt).
 -- CHUD's core (2026-10-23 [B]): the framework every class HUD shares, cut out of Priest HUD 0.1.1 so that one fix
 -- reaches CHUD and every class HUD built from it. His rule, 2026-10-23 [B]: "a fix for class hud fixes its
@@ -25,7 +25,7 @@
 --   /classhud spec auto|<spec>   which spec's display (auto: your talent points; the specs are your class's)
 --   /classhud unlock|lock   drag it into place, then lock
 --   /classhud scale 1.2     size
---   /classhud theme radiant|plain|smooth   the look
+--   /classhud theme radiant|plain|smooth|forged|flat|crimson|azure|emerald|violet   the look
 --   /classhud gap 10        space between the icons, -10 to 16
 --   /classhud opacity 10-100   the whole HUD's opacity
 --   /classhud overlay on|off   track Clearcasting procs: the brackets (or Plain's icon)
@@ -54,7 +54,7 @@
 --   (/chud is short for /classhud)
 
 local ADDON, ns = ...
-local VERSION = "0.1.13"
+local VERSION = "0.1.14"
 local _, CLASS = UnitClass("player")
 local C = ns and ns.classes and ns.classes[CLASS]   -- the class's file (Classes\*.lua): what its specs show
 if not C then return end
@@ -62,7 +62,7 @@ if not C then return end
 -- two HUDs
 if C.standalone and C_AddOns and C_AddOns.IsAddOnLoaded and C_AddOns.IsAddOnLoaded(C.standalone) then return end
 
-local defaults = { x = 0, y = -140, scale = 1.3, locked = true, shown = true, theme = "radiant", gap = 6, mirrors = true, showAlways = true, nametags = true, nameSize = 7, opacity = 1, spec = "auto", overlay = true, side = true }   -- Druid HUD 2.4.6's, less its druid settings; 0.2.0: spec; 0.1.3: overlay (Clearcasting); personal: side (left column)
+local defaults = { x = 0, y = -140, scale = 1.3, locked = true, shown = true, theme = "radiant", gap = 6, mirrors = true, showAlways = true, nametags = true, nameSize = 7, opacity = 1, spec = "auto", overlay = true, side = true, comboStyle = "bar" }   -- Druid HUD 2.4.6's, less its druid settings; 0.2.0: spec; 0.1.3: overlay (Clearcasting); personal: side (extra bar), comboStyle (combo row look)
 -- CHUD 0.1.0 (Druid, 2026-10-23 [B]): Druid HUD's own settings for a class file that switches its pieces on: the
 -- Caster HUD pick (healer, balance) in place of the spec (C.forms), the floating combo points (C.pips)
 if C.forms then defaults.spec, defaults.healer, defaults.balance = nil, "auto", "auto" end
@@ -208,6 +208,8 @@ end
 -- slot keeps per-slot state.
 local MODES = C.MODES
 local BUFFROW = C.BUFFROW
+hud.hasCombo = false
+for _, m in pairs(MODES) do if m.combo then hud.hasCombo = true end end
 ---------------------------------------------------------------------------------------------
 -- Frames.
 ---------------------------------------------------------------------------------------------
@@ -386,6 +388,88 @@ trimLayer:SetScript("OnUpdate", function()
   a:SetVertexColor(1, 0.8, 0.35, base - 0.2 + 0.4 * p)
 end)
 comboBar:Hide()
+
+-- Personal addition: combo point styles. The default is the segmented bar above.
+-- Other styles draw five shapes across the same row: circles, diamonds or squares.
+-- The look is saved in db.comboStyle and applies to the main combo row and the
+-- floating combo points.
+do
+  local p = CreateFrame("Frame", "CHUDComboStyle", comboBar)
+  p:SetAllPoints(comboBar)
+  p:SetFrameLevel((comboBar:GetFrameLevel() or 1) + 1)
+  p.cells = {}
+  for i = 1, 5 do
+    local ring = p:CreateTexture(nil, "ARTWORK")
+    local fill = p:CreateTexture(nil, "OVERLAY")
+    ring:SetSize(10, 10)
+    fill:SetSize(6, 6)
+    fill:Hide()
+    for _, t in ipairs({ ring, fill }) do
+      if t.SetTexelSnappingBias then pcall(t.SetTexelSnappingBias, t, 0) end
+      if t.SetSnapToPixelGrid then pcall(t.SetSnapToPixelGrid, t, false) end
+    end
+    p.cells[i] = { ring = ring, fill = fill }
+  end
+  p:Hide()
+  hud.comboPips = p
+end
+hud.COMBO_STYLES = { { "bar", "Bar" }, { "circles", "Circles" }, { "diamonds", "Diamonds" }, { "squares", "Squares" } }
+hud.comboPipFiles = { circles = { "Combo_Circle", "Combo_CircleFill" }, diamonds = { "Combo_Diamond", "Combo_DiamondFill" }, squares = { "Combo_Square", "Combo_SquareFill" } }
+hud.comboStyleNow = function()
+  local v = db and db.comboStyle
+  for _, s in ipairs(hud.COMBO_STYLES) do if s[1] == v then return v end end
+  return "bar"
+end
+hud.comboPipSkin = function(style)
+  local p = hud.comboPips
+  if not p or p.style == style then return end
+  p.style = style
+  local f = hud.comboPipFiles[style] or hud.comboPipFiles.circles
+  for _, c in ipairs(p.cells) do
+    c.ring:SetTexture(MEDIA .. f[1])
+    c.fill:SetTexture(MEDIA .. f[2])
+  end
+end
+hud.layoutComboPips = function()
+  local p = hud.comboPips
+  if not p then return end
+  local w = comboBar:GetWidth() or 300
+  local size = (p.style or "circles") == "circles" and 11 or 10
+  for i, c in ipairs(p.cells) do
+    local x = w * (i - 0.5) / 5
+    c.ring:ClearAllPoints()
+    c.ring:SetPoint("CENTER", comboBar, "TOPLEFT", x, -3.5)
+    c.ring:SetSize(size, size)
+    c.fill:ClearAllPoints()
+    c.fill:SetPoint("CENTER", comboBar, "TOPLEFT", x, -3.5)
+    c.fill:SetSize(size * 0.62, size * 0.62)
+  end
+end
+hud.showComboStyle = function(n, on)
+  local p, bar = hud.comboPips, comboBar
+  local style = n and hud.comboStyleNow() or "bar"
+  local pip = on and style ~= "bar" and n ~= nil
+  if pip then
+    hud.comboPipSkin(style)
+    hud.layoutComboPips()
+    p:Show()
+    local c = COMBO_RAMP[math.max(1, math.min(5, n))]
+    for i, cell in ipairs(p.cells) do
+      local lit = i <= n
+      if lit then
+        cell.ring:SetVertexColor(math.min(1, c[1] * 0.8 + 0.2), math.min(1, c[2] * 0.8 + 0.2), math.min(1, c[3] * 0.8 + 0.2), 1)
+        cell.fill:SetVertexColor(c[1], c[2], c[3], 1); cell.fill:Show()
+      else
+        cell.ring:SetVertexColor(0.35, 0.35, 0.38, 0.85); cell.fill:Hide()
+      end
+    end
+  elseif p then p:Hide() end
+  local base = not pip
+  local st = bar:GetStatusBarTexture()
+  if st then st:SetShown(base) end
+  if bar.back then bar.back:SetShown(base) end
+  for _, t in ipairs(bar.dividers or {}) do t:SetShown(base) end
+end
 
 -- The proc-style highlight at five points (1.10.0, his ask: "a highlighter type gold glow
 -- like what you'd see around a new spell that floated to your hotbar"). Blizzard's proc art
@@ -718,7 +802,7 @@ slots.piece, rowSlots.piece, utilSlots.piece = "top", "bottom", "util"   -- each
 -- /chud side on|off switches it, /chud side horizontal|vertical turns it.
 hud.sideFrame = CreateFrame("Frame", "CHUDSideBar", UIParent)
 hud.sideFrame:SetFrameStrata("MEDIUM")
-hud.sideFrame:SetFrameLevel((hud:GetFrameLevel() or 1) + 44)
+hud.sideFrame:SetFrameLevel((hud:GetFrameLevel() or 1) + 4)   -- under Blizzard's aura mirrors (+7/+8), over the HUD slots
 hud.sideFrame:Hide()
 local sideSlots = {}
 for i = 1, 10 do
@@ -812,8 +896,36 @@ if C.wildshape then THEMES.wildshape = setmetatable({ wildshape = true, noLabel 
 THEMES.forged = setmetatable({ barTex = MEDIA .. "Forged_BarFill", barGloss = false, forge = true, stackOut = 5, reachFrame = 2.5, reachBars = 5,   -- (the housing; 2026-12-05)
   iconFrame = MEDIA .. "Forged_IconBorder", iconOut = 2.5, rimColor = { 0.30, 0.13, 0.05, 1 }, edgeColor = { 0.02, 0.02, 0.02, 1 },
   barBack = { 0.04, 0.035, 0.03, 0.92 } }, { __index = THEMES.smooth })
-local THEME_NAME = { plain = "plain", smooth = "smooth", radiant = "radiant", wildshape = "radiant", wildradiant = "radiant" }
-THEME_NAME.forged = "forged"
+-- Personal additions: more looks. Flat is a clean, low-glow variant of Smooth. Crimson,
+-- Azure, Emerald and Violet are palette variants with tinted icon frames and glows.
+THEMES.flat = setmetatable({
+  barTex = MEDIA .. "Smooth_BarFill", barBack = { 0.03, 0.03, 0.035, 0.92 }, barEdge = true, barGloss = false,
+  outline = false, panel = false, glowTex = false, iconFrame = false, iconEdge = true, comboAura = false,
+  rimColor = { 0.28, 0.30, 0.34, 1 }, edgeColor = { 0.01, 0.01, 0.01, 0.95 },
+  reachFrame = 2, reachGlow = 2, reachBars = 2, compactRows = { top = 5, util = 5, bottom = 5 },
+}, { __index = THEMES.smooth })
+THEMES.crimson = setmetatable({
+  barBack = { 0.07, 0.015, 0.02, 0.92 }, rimColor = { 0.62, 0.13, 0.12, 1 }, edgeColor = { 0.08, 0.01, 0.01, 0.95 },
+  glowColor = { 1, 0.35, 0.30 }, iconFrameTint = { 1, 0.42, 0.38 },
+  comboAtlas = "ui-castingbar-filling-standard", comboAura = true,
+}, { __index = THEMES.smooth })
+THEMES.azure = setmetatable({
+  barBack = { 0.015, 0.035, 0.07, 0.92 }, rimColor = { 0.15, 0.40, 0.70, 1 }, edgeColor = { 0.01, 0.03, 0.07, 0.95 },
+  glowColor = { 0.45, 0.75, 1 }, iconFrameTint = { 0.55, 0.80, 1 },
+  comboAtlas = "ui-castingbar-filling-standard", comboAura = true,
+}, { __index = THEMES.smooth })
+THEMES.emerald = setmetatable({
+  barBack = { 0.015, 0.06, 0.035, 0.92 }, rimColor = { 0.16, 0.50, 0.30, 1 }, edgeColor = { 0.01, 0.05, 0.02, 0.95 },
+  glowColor = { 0.45, 1, 0.60 }, iconFrameTint = { 0.50, 1, 0.65 },
+  comboAtlas = "ui-castingbar-filling-standard", comboAura = true,
+}, { __index = THEMES.smooth })
+THEMES.violet = setmetatable({
+  barBack = { 0.04, 0.015, 0.07, 0.92 }, rimColor = { 0.42, 0.22, 0.65, 1 }, edgeColor = { 0.05, 0.01, 0.08, 0.95 },
+  glowColor = { 0.78, 0.50, 1 }, iconFrameTint = { 0.80, 0.55, 1 },
+  comboAtlas = "ui-castingbar-filling-standard", comboAura = true,
+}, { __index = THEMES.smooth })
+local THEME_NAME = { plain = "plain", smooth = "smooth", radiant = "radiant", forged = "forged", flat = "flat",
+  crimson = "crimson", azure = "azure", emerald = "emerald", violet = "violet", wildshape = "radiant", wildradiant = "radiant" }
 if C.wildshape then THEME_NAME.wildshape, THEME_NAME.wildradiant = "wildshape", "wildshape" end
 theme = THEMES.plain   -- until the saved choice loads
 
@@ -1095,6 +1207,7 @@ local allSlots = {}
 for _, s in ipairs(slots) do allSlots[#allSlots + 1] = s end
 for _, s in ipairs(rowSlots) do allSlots[#allSlots + 1] = s end
 for _, s in ipairs(utilSlots) do allSlots[#allSlots + 1] = s end
+for _, s in ipairs(sideSlots) do allSlots[#allSlots + 1] = s end   -- personal: the proc bar's icons share the look
 for _, s in ipairs(allSlots) do
   s.edge = s:CreateTexture(nil, "BACKGROUND", nil, 1)
   s.edge:SetPoint("TOPLEFT", -1, 1)
@@ -1180,7 +1293,11 @@ local function applyTheme(name)
       s.glow:SetPoint("BOTTOMRIGHT", 2, -2)
     end
     s.edge:SetShown(theme.iconEdge and true or false)
-    if theme.iconFrame then s.frame:SetTexture(theme.iconFrame); s.frame:Show() else s.frame:Hide() end
+    if theme.iconFrame then
+      s.frame:SetTexture(theme.iconFrame); s.frame:Show()
+      local ic = theme.iconFrameTint
+      if ic then s.frame:SetVertexColor(ic[1], ic[2], ic[3], 1) else s.frame:SetVertexColor(1, 1, 1, 1) end
+    else s.frame:Hide() end
     local io = theme.iconOut or 3
     s.frame:ClearAllPoints(); s.frame:SetPoint("TOPLEFT", -io, io); s.frame:SetPoint("BOTTOMRIGHT", io, -io)
     -- His catch, 2026-10-08: "the words under each icon are eaten a little by the silver trim ... the words are
@@ -1349,6 +1466,7 @@ function hud.fitBars()
     t:SetPoint("TOP", comboBar, "TOPLEFT", i * w / 5, 0)
     t:SetPoint("BOTTOM", comboBar, "BOTTOMLEFT", i * w / 5, 0)
   end
+  if hud.layoutComboPips then hud.layoutComboPips() end
   if hud.forgeFit then hud.forgeFit() end
 end
 
@@ -1703,7 +1821,11 @@ local function findAnyAura(unit, filter, def)
 end
 
 local function glow(s, r, g, b, a)
-  if r then s.glow:SetVertexColor(r, g, b, a or 0.9); s.glow:Show() else s.glow:Hide() end
+  if r then
+    local t = theme and theme.glowColor
+    if t then r, g, b = r * t[1], g * t[2], b * t[3] end
+    s.glow:SetVertexColor(r, g, b, a or 0.9); s.glow:Show()
+  else s.glow:Hide() end
 end
 
 local function durationObjectCooldown(cd, obj)
@@ -2147,8 +2269,10 @@ hud.showCastProc = function(s, def)
   glow(s); s.count:SetText("")
   if exp and exp > now then
     s.icon:SetDesaturated(false); s:SetAlpha(1); s.cd:SetCooldown(exp - def.dur, def.dur)
+    return true
   else
     s.icon:SetDesaturated(true); s:SetAlpha(1); s.cd:Clear()
+    return false
   end
 end
 
@@ -2445,12 +2569,12 @@ end
 -- bare. They count for the main hand, as Classic's totems did. Hidden in combat, so the last read out of combat holds.
 hud.TOTEM_WEAPON = { "Windfury Totem", "Flametongue Totem" }
 hud.totemWeapon = function()
-  if InCombatLockdown and InCombatLockdown() and hud.totemMem ~= nil then return hud.totemMem end
+  if InCombatLockdown and InCombatLockdown() and hud.totemWeaponMem ~= nil then return hud.totemWeaponMem end
   local on = false
   for _, name in ipairs(hud.TOTEM_WEAPON) do
     if readAura("player", "HELPFUL", name) then on = true; break end
   end
-  hud.totemMem = on
+  hud.totemWeaponMem = on
   return on
 end
 
@@ -2692,7 +2816,7 @@ hud.mirRim = function(m)
     t:SetColorTexture(1, 1, 1, 1); t:SetBlendMode("BLEND")
     t:SetPoint("TOPLEFT", -2, 2); t:SetPoint("BOTTOMRIGHT", 2, -2)
   end
-  t:SetVertexColor(0.2, 1, 0.3, 0.9)
+  t:SetVertexColor((theme.glowColor and 0.2 * theme.glowColor[1] or 0.2), (theme.glowColor and 1 * theme.glowColor[2] or 1), (theme.glowColor and 0.3 * theme.glowColor[3] or 0.3), 0.9)
 end
 
 -- The regions Blizzard fills. They must be children of the button.
@@ -2736,35 +2860,43 @@ hud.mirBuild = function()
     end
   end)
   if not ok then M.failed, M.c = tostring(err), nil; return false end
+  local function addOne(def, key, unit, filter, rim, own)
+    if M.byKey[key] then return M.byKey[key] end
+    local m = { key = key, unit = unit, filter = filter, rim = rim, own = own, names = { def.name }, countTop = def.countTop }
+    for _, a in ipairs(def.alt or {}) do m.names[#m.names + 1] = a end
+    m.idsOnly = def.kind == "stacks" and hud.procIDs[def.name] and true or nil   -- 0.1.5: the buff's IDs only (hud.stackBuff)
+    m.anchor = CreateFrame("Frame", nil, hud)
+    m.anchor:SetSize(1, 1)
+    local ids
+    ids, m.n, m.sig = hud.mirIDs(m)
+    local c = M.c[m.unit]
+    local okA, btn = pcall(c.AddAuraSlot, c, key, m.filter,
+      { candidateFilters = { includeSpellIDs = ids }, initializeFrame = function(b) hud.mirInit(m, b) end })
+    if okA and btn then
+      m.btn = btn
+      pcall(function() btn:ClearAllPoints(); btn:SetAllPoints(m.anchor); btn:EnableMouse(false) end)
+      pcall(c.SetAuraSlotEnabled, c, key, false)
+      M.byKey[key] = m
+      M.list[#M.list + 1] = m
+    else
+      M.errors = (M.errors or 0) + 1
+    end
+    return M.byKey[key]
+  end
   local function add(def)
     local specs = hud.mirSpecs(def)
     if not specs then return end
     def.mirrors = {}
     for _, sp in ipairs(specs) do
-      local key = def.kind .. "|" .. sp[1] .. "|" .. sp[2] .. "|" .. def.name
-      if not M.byKey[key] then
-        local m = { key = key, unit = sp[1], filter = sp[2], rim = sp.rim, own = sp.own, names = { def.name },
-          countTop = def.countTop }
-        for _, a in ipairs(def.alt or {}) do m.names[#m.names + 1] = a end
-        m.idsOnly = def.kind == "stacks" and hud.procIDs[def.name] and true or nil   -- 0.1.5: the buff's IDs only (hud.stackBuff)
-        m.anchor = CreateFrame("Frame", nil, hud)
-        m.anchor:SetSize(1, 1)
-        local ids
-        ids, m.n, m.sig = hud.mirIDs(m)
-        local c = M.c[m.unit]
-        local okA, btn = pcall(c.AddAuraSlot, c, key, m.filter,
-          { candidateFilters = { includeSpellIDs = ids }, initializeFrame = function(b) hud.mirInit(m, b) end })
-        if okA and btn then
-          m.btn = btn
-          pcall(function() btn:ClearAllPoints(); btn:SetAllPoints(m.anchor); btn:EnableMouse(false) end)
-          pcall(c.SetAuraSlotEnabled, c, key, false)
-          M.byKey[key] = m
-          M.list[#M.list + 1] = m
-        else
-          M.errors = (M.errors or 0) + 1
-        end
-      end
-      if M.byKey[key] then def.mirrors[#def.mirrors + 1] = M.byKey[key] end
+      local m = addOne(def, def.kind .. "|" .. sp[1] .. "|" .. sp[2] .. "|" .. def.name, sp[1], sp[2], sp.rim, sp.own)
+      if m then def.mirrors[#def.mirrors + 1] = m end
+    end
+    def.sideMirrors = nil
+    if hud.sideEligible and hud.sideEligible(def) then
+      def.sideMirrors = {}
+      local sp = specs[1]
+      local m = addOne(def, "side|" .. def.kind .. "|" .. sp[1] .. "|" .. sp[2] .. "|" .. def.name, sp[1], sp[2], sp.rim, sp.own)
+      if m then m.side = true; def.sideMirrors[1] = m end
     end
   end
   for _, mode in pairs(MODES) do
@@ -3011,7 +3143,7 @@ function hud.showSlotKind(s, def, hasTarget, i)   -- 0.1.9: was showSlot, now wr
   if hud.testing then return hud.showTest(s, def, i) end
   -- 2.2.0: with a live mirror, in combat the slot draws "not up" and Blizzard's mirror covers
   -- it while the aura is there (see Mirrors above). Out of combat the real read runs as before.
-  local mirrored = hud.mirLive(def)
+  local mirrored = not hud.sideReading and hud.mirLive(def)
   local under = mirrored and aurasHidden()
   if not under then s.icon:SetAlpha(1) end
   if def.kind == "buff" then
@@ -3083,7 +3215,7 @@ function hud.showSlotKind(s, def, hasTarget, i)   -- 0.1.9: was showSlot, now wr
     return hud.showTotem(s, def)
   elseif def.kind == "castproc" then
     if under then glow(s); hud.mirUnder(s); return end   -- 2.2.0: the real proc, no cast-time guess
-    hud.showCastProc(s, def)
+    return hud.showCastProc(s, def)
   elseif def.kind == "stacks" then
     local st = hud.stacks[def.name] or { n = 0, exp = 0 }
     hud.stacks[def.name] = st
@@ -3103,6 +3235,17 @@ function hud.showSlotKind(s, def, hasTarget, i)   -- 0.1.9: was showSlot, now wr
         hud.markStackSeen(def.name)
       else
         st.n = 0
+      end
+    elseif hud.sideReading then
+      local a = hud.stackBuff(def)
+      if a then
+        local n2 = plain(a.applications)
+        if not n2 or n2 == 0 then n2 = plain(a.charges) end
+        local e = plain(a.expirationTime)
+        if n2 and n2 > 0 and e and e > 0 then
+          st.n, st.exp, st.dur = n2, e, plain(a.duration)
+          hud.markStackSeen(def.name)
+        end
       end
     end
     if def.name == "Arcane Blast" and not aurasHidden() then hud.abc.seed(st, def) end
@@ -4383,7 +4526,26 @@ hud.sideEligible = function(def)
   if def.kind == "stacks" then return not (type(def.dur) == "number" and def.dur > 60) end
   -- Passive target debuffs are "debuff" slots gated by a talent (Demonic Brand, Shadow Weaving...).
   if (def.kind == "debuff" or def.kind == "debuffcd") and def.needTalent then return true end
+  -- Personal: Clearcasting-style buffs and cast procs (Nature's Grace) also belong on this bar.
+  if def.kind == "buff" and def.ccIcon then return true end
+  if def.kind == "castproc" then return true end
   return false
+end
+hud.sideMirror = function(def)
+  local ms = hud.mir.c and db and db.mirrors ~= false and def.sideMirrors
+  if ms and ms[1] and ms[1].n > 0 then return ms[1] end
+  return nil
+end
+hud.sideLearned = function(def)
+  if not def then return false end
+  if def.kind == "stacks" then
+    return (hud.talents and (hud.talents[def.name] or 0) > 0) or hud.stackSeen(def.name)
+      or (hud.stacks[def.name] and hud.stacks[def.name].n > 0) or false
+  end
+  if def.kind == "castproc" then return (hud.talents and (hud.talents[def.name] or 0) > 0) or false end
+  if def.kind == "buff" and def.ccIcon then return hud.ccKnown and hud.ccKnown() or true end
+  if def.needTalent then return (hud.talents and (hud.talents[def.needTalent] or 0) > 0) or false end
+  return true
 end
 hud.sideCandidates = function()
   local form = hud.layoutForm()
@@ -4547,45 +4709,85 @@ hud.sideUpdate = function(hasTarget)
       if not place(def, true) then break end
     end
   elseif on then
-    if hasTarget then
-      for _, def in ipairs(list) do
-        if (def.kind == "debuff" or def.kind == "debuffcd") and def.needTalent then
-          local aura = def.alt and findAnyAura("target", "HARMFUL|PLAYER", def) or findAura("target", "HARMFUL|PLAYER", def.name)
-          local timer, tname
-          if not aura and aurasHidden() then timer, tname = hud.debuffTimer(def) end
-          local s = (aura or timer) and place(def, false)
-          if s then
-            if aura then
-              showAura(s, aura, "target")
-              if def.iconLive then hud.liveIcon(s, def, aura) end
-            else
-              s.icon:SetDesaturated(false); s:SetAlpha(1); s.count:SetText("")
-              s.cd:SetCooldown(timer.start, timer.duration)
-              if def.iconLive then hud.liveIconOf(s, def, tname) end
-            end
-          end
-        end
-      end
-    end
+    local fixed = InCombatLockdown and InCombatLockdown()
     local now = GetTime()
-    for _, def in ipairs(list) do
+    hud.sideReading = true
+    for _, m in ipairs(hud.mir.list or {}) do if m.side then m.want = false end end
+    local function activeRead(s, def)
       if def.kind == "stacks" then
         if hud.sideScratch then hud.showSlotKind(hud.sideScratch, def, hasTarget, 1) end
         local st = hud.stacks[def.name]
         if st and st.n > 0 and now < st.exp then
+          s.icon:SetDesaturated(false); s.icon:SetAlpha(1); s:SetAlpha(1)
+          s.count:SetText(def.max > 1 and st.n or "")
+          if st.exp == math.huge then s.cd:Clear()
+          else
+            local d = (st.dur and st.dur > 0) and st.dur or def.dur or 0
+            if d > 0 then s.cd:SetCooldown(st.exp - d, d) else s.cd:Clear() end
+          end
+          return true
+        end
+      elseif def.kind == "buff" then
+        local a = findAura("player", "HELPFUL", def.name)
+        if a then showAura(s, a, "player"); return true end
+      elseif def.kind == "debuff" or def.kind == "debuffcd" then
+        if hasTarget then
+          local aura = def.alt and findAnyAura("target", "HARMFUL|PLAYER", def) or findAura("target", "HARMFUL|PLAYER", def.name)
+          local timer, tname
+          if not aura and aurasHidden() then timer, tname = hud.debuffTimer(def) end
+          if aura then
+            showAura(s, aura, "target")
+            if def.iconLive then hud.liveIcon(s, def, aura) end
+            return true
+          elseif timer then
+            s.icon:SetDesaturated(false); s:SetAlpha(1); s.count:SetText("")
+            s.cd:SetCooldown(timer.start, timer.duration)
+            if def.iconLive then hud.liveIconOf(s, def, tname) end
+            return true
+          end
+        end
+      elseif def.kind == "castproc" then
+        if hud.showSlotKind(s, def, hasTarget, 1) then return true end
+      end
+      return false
+    end
+    if fixed then
+      -- In combat the slots stay in one place: Blizzard's side mirrors draw the real auras over them.
+      for _, def in ipairs(list) do
+        if hud.sideLearned(def) then
+        local s = place(def, false)
+        if not s then break end
+        local m = hud.sideMirror(def)
+        if m then
+          m.anchor:ClearAllPoints(); m.anchor:SetAllPoints(s)
+          if m.cd and s.size then hud.fitCountdown(m.cd, s.size) end
+          m.want = true
+          s.icon:SetDesaturated(true); s:SetAlpha(0.35); s.cd:Clear(); s.count:SetText("")
+        else
+          if not activeRead(s, def) then
+            s.icon:SetDesaturated(true); s:SetAlpha(0.35); s.cd:Clear(); s.count:SetText("")
+          end
+        end
+        end
+      end
+    else
+      -- Out of combat show only the slots that are active.
+      for _, def in ipairs(list) do
+        if def.kind == "castproc" then
           local s = place(def, false)
-          if s then
-            s.icon:SetDesaturated(false); s.icon:SetAlpha(1); s:SetAlpha(1)
-            s.count:SetText(def.max > 1 and st.n or "")
-            if st.exp == math.huge then s.cd:Clear()
-            else
-              local d = (st.dur and st.dur > 0) and st.dur or def.dur or 0
-              if d > 0 then s.cd:SetCooldown(st.exp - d, d) else s.cd:Clear() end
-            end
+          if s and not activeRead(s, def) then
+            s:Hide(); s.sideDef = nil; s.sidePreview = nil; n = n - 1
+          end
+        else
+          local s = place(def, false)
+          if s and not activeRead(s, def) then
+            s:Hide(); s.sideDef = nil; s.sidePreview = nil; n = n - 1
           end
         end
       end
     end
+    hud.sideReading = nil
+    if fixed and hud.mirApply then hud.mirApply() end
   end
   for i = n + 1, #sideSlots do
     local s = sideSlots[i]
@@ -4707,6 +4909,7 @@ local function update()
     comboBar:Show()
     comboBar:SetValue(cp)          -- a secret count goes straight to the widget
     local n = plain(cp)
+    hud.showComboStyle(n, true)     -- personal: bar, circles, diamonds or squares
     if n then
       local c = COMBO_RAMP[math.max(1, math.min(5, n))]
       comboBar:SetStatusBarColor(c[1], c[2], c[3])
@@ -4726,7 +4929,7 @@ local function update()
       comboBar.trim:Hide(); comboBar.trim2:Hide(); comboBar.aura:Hide()
     end
   else
-    comboBar:Hide(); setComboProc(false)
+    comboBar:Hide(); setComboProc(false); hud.showComboStyle(nil, false)
   end
   if C.wildshape then hud.wildshapeArt(hud.comboOn(mode), manaBar:IsShown()) end   -- CHUD 0.1.0 (Druid)
   -- 2026-12-05: the slider's tight end (and Compact's, the same since 2026-12-06) counts the mana row only while it
@@ -4780,6 +4983,11 @@ end
 -- the menu's Theme list
 local THEME_ORDER = { { "radiant", "Radiant" }, { "plain", "Plain" }, { "smooth", "Smooth" } }
 THEME_ORDER[#THEME_ORDER + 1] = { "forged", "Forged Iron" }
+THEME_ORDER[#THEME_ORDER + 1] = { "flat", "Flat" }
+THEME_ORDER[#THEME_ORDER + 1] = { "crimson", "Crimson" }
+THEME_ORDER[#THEME_ORDER + 1] = { "azure", "Azure" }
+THEME_ORDER[#THEME_ORDER + 1] = { "emerald", "Emerald" }
+THEME_ORDER[#THEME_ORDER + 1] = { "violet", "Violet" }
 if C.wildshape then table.insert(THEME_ORDER, 1, { "wildshape", "Wildshape" }) end   -- Druid HUD's first
 local menu
 local refreshMenu = function() end
@@ -7069,6 +7277,7 @@ end
 local function buildMenu()
   local m = CreateFrame("Frame", "CHUDMenu", UIParent, "BasicFrameTemplateWithInset")
   m:SetSize(290, 544 + (C.pallypower and 26 or 0) + (C.clearcasting and 26 or 0) + (C.pips and 26 or 0)
+    + (hud.hasCombo and 32 or 0)
     + (C.wildshape and 26 or 0) - (C.NO_UTIL and 26 or 0) + 26 + (C.forms and 52 or 0) + 32
     + 20 + (C.NO_UTIL and 0 or 50) + 26 + 26)   -- 2026-11-29: +26 Show Resource Bar; 2026-11-26: +20 the Icon spacing caption, +50 the utility row's line; 0.1.3: +32 Language; 0.1.2: +26 Show name; the druid +52 energy, shift marks   -- CHUD 0.1.0: the druid's 596 (Druid HUD 2.4.7's)   -- Mage HUD 0.1.0: no PallyPower box (Paladin HUD's 570: +26 for it; Shaman HUD's 570: +26 Track Clearcasting procs); 0.3.0: +26 Show Utility Row; 0.2.0: +32 Spec; 0.1.0: 110 less, no Clearcasting, combo point, Caster HUD or Animate rows; 2.4.0: one page (380 with three tabs); 2.4.1: +26 Lock, +32 Theme, +26 Animate, +154 Scale, spacing, opacity; 2.4.5: +26 Fade when idle; 2.4.6: +26 Floating combo points, +26 Show Health Bar
   m:SetPoint("CENTER", UIParent, "CENTER", 0, 60)
@@ -7246,6 +7455,11 @@ local function buildMenu()
   m.lang:SetWidth(180)   -- "Auto (game language)" whole (150 cut it)
   -- 2.4.1, his: "theme moves to the menu from edit"
   m.theme = dropdown("Theme", THEME_ORDER, function() return db.theme end, function(v) quietly("theme " .. v) end)
+  if hud.hasCombo then
+    m.comboStyle = dropdown("Combo points", hud.COMBO_STYLES, function() return hud.comboStyleNow() end, function(v)
+      db.comboStyle = v; update()
+    end)
+  end
   -- Druid HUD 2.3.0: Wildshape in motion (the same /classhud anim; Wildshape_Anim.lua)
   if C.wildshape then m.anim = check("Animate Wildshape", function(v) quietly("anim " .. (v and "on" or "off")) end) end
   y = y - 4
@@ -7347,7 +7561,7 @@ refreshMenu = function()
   if hud.edit and hud.edit.refreshLook then hud.edit.refreshLook() end
   if not menu or not menu:IsShown() then return end
   hud.SPEC_ORDER[1][2] = T("Auto (%s)"):format(T(MODES[hud.specAuto or C.LEVELING].label))   -- what Auto picks now (0.1.3: in the language)
-  for _, d in ipairs({ menu.theme, menu.spec or menu.casterHud, menu.lang }) do if d.GenerateMenu then d:GenerateMenu() end end
+  for _, d in ipairs({ menu.theme, menu.spec or menu.casterHud, menu.lang, menu.comboStyle }) do if d.GenerateMenu then d:GenerateMenu() end end
   menu.always:SetChecked(db.showAlways ~= false)
   menu.idleFade:SetChecked(hud.fade.on and true or false)
   if menu.ppAssign then   -- Paladin HUD 0.1.3
@@ -7505,6 +7719,11 @@ SlashCmdList["CHUD"] = function(msg)
   elseif C.wildshape and cmd == "anim" then
     -- Druid HUD 2.3.0: the Wildshape theme's motion, all of it or one part (Wildshape_Anim.lua)
     say(hud.wsAnimCmd and hud.wsAnimCmd(arg) or T("the animation file did not load."))
+  elseif (cmd == "combo" or cmd == "combostyle") and (arg == "bar" or arg == "circles" or arg == "diamonds" or arg == "squares") then
+    db.comboStyle = arg; update()
+    say(T("combo points style: %s."):format(arg))
+  elseif cmd == "combo" or cmd == "combostyle" then
+    say(T("combo points style: %s. Choices: bar, circles, diamonds, squares."):format(hud.comboStyleNow()))
   elseif cmd == "scale" and tonumber(arg) then
     db.scale = math.max(0.5, math.min(2.5, tonumber(arg))); applyPosition(); say(T("scale %.2f."):format(db.scale))
   elseif cmd == "opacity" and tonumber(arg) then
@@ -7667,9 +7886,9 @@ SlashCmdList["CHUD"] = function(msg)
     end
     say(T("real auras in combat (Blizzard's mirrors): %s."):format(hud.mirStatus()))
     if C.forms then
-      say(T("/classhud alone opens the menu. Commands: status, debug, edit, language auto/en/de/fr/es/ru, always on/off, idlefade on/off/auto, health on/off, healthcolor red/green, power on/off, formname on/off, energy on/off, shiftmarks on/off, pips on/off, side on/off/horizontal/vertical, nametags on/off, namesize 7-10, unlock, lock, scale N, gap N, vertical 0-100, compact on/off, opacity 10-100, theme wildshape/radiant/plain/smooth/forged, anim on/off (or glow/shift/shimmer/particles), preview moonkin/nightelf/tauren/skyborne/off, resto auto/on/off, balance auto/on/off, overlay on/off, mirrors on/off, test, showall, hide, show, reset."))
+      say(T("/classhud alone opens the menu. Commands: status, debug, edit, language auto/en/de/fr/es/ru, always on/off, idlefade on/off/auto, health on/off, healthcolor red/green, power on/off, formname on/off, energy on/off, shiftmarks on/off, pips on/off, side on/off/horizontal/vertical, nametags on/off, namesize 7-10, unlock, lock, scale N, gap N, vertical 0-100, compact on/off, opacity 10-100, theme wildshape/radiant/plain/smooth/forged/flat/crimson/azure/emerald/violet, combo bar/circles/diamonds/squares, anim on/off (or glow/shift/shimmer/particles), preview moonkin/nightelf/tauren/skyborne/off, resto auto/on/off, balance auto/on/off, overlay on/off, mirrors on/off, test, showall, hide, show, reset."))
     else
-    say(T("/classhud alone opens the menu. Commands: status, spec auto/%s, debug, edit, language auto/en/de/fr/es/ru, always on/off, idlefade on/off/auto, health on/off, healthcolor red/green, power on/off, formname on/off, utility on/off, side on/off/horizontal/vertical, nametags on/off, namesize 7-10, unlock, lock, scale N, gap N, vertical 0-100, compact on/off, opacity 10-100, theme radiant/plain/smooth/forged, mirrors on/off, test, showall, hide, show, reset."):format(table.concat(hud.SPECS, "/")))
+    say(T("/classhud alone opens the menu. Commands: status, spec auto/%s, debug, edit, language auto/en/de/fr/es/ru, always on/off, idlefade on/off/auto, health on/off, healthcolor red/green, power on/off, formname on/off, utility on/off, side on/off/horizontal/vertical, nametags on/off, namesize 7-10, unlock, lock, scale N, gap N, vertical 0-100, compact on/off, opacity 10-100, theme wildshape/radiant/plain/smooth/forged/flat/crimson/azure/emerald/violet, combo bar/circles/diamonds/squares, anim on/off, mirrors on/off, test, showall, hide, show, reset."):format(table.concat(hud.SPECS, "/")))
     end
   end
   refreshMenu()
@@ -7720,6 +7939,7 @@ f:SetScript("OnEvent", function(self, event, a1, a2, a3, a4)
     if db.health == false then hud.setHealthAll(false) end
     db.health = nil
     db.theme = THEME_NAME[db.theme] or defaults.theme
+    if not ({ bar = true, circles = true, diamonds = true, squares = true })[db.comboStyle] then db.comboStyle = defaults.comboStyle end
     -- 0.3.5: layouts saved under 0.1.0's stance keys (battle, defensive, berserker) belong to no spec; dropped, or
     -- they would keep "Edit layout in use" greying out Lock with nothing left to edit (his saved file had two)
     for _, k in ipairs({ "sockets", "pieceHidden", "hidden", "formShown" }) do
@@ -7868,16 +8088,18 @@ do
   pips:SetSize(4 * CP_STEP + CP_SIZE, CP_SIZE)
   pips:SetFrameStrata("HIGH")
   pips.gems = {}
-  for i = 1, 5 do
-    local s = pips:CreateTexture(nil, "BACKGROUND")
-    s:SetTexture(MEDIA .. "CP_socket")
-    s:SetSize(CP_SIZE, CP_SIZE)
-    s:SetPoint("TOPLEFT", (i - 1) * CP_STEP, 0)
-    local g = pips:CreateTexture(nil, "ARTWORK")
-    g:SetTexture(MEDIA .. "CP_gem")
-    g:SetAllPoints(s)
-    g:Hide()
-    pips.gems[i] = g
+      for i = 1, 5 do
+      local s = pips:CreateTexture(nil, "BACKGROUND")
+      s:SetTexture(MEDIA .. "CP_socket")
+      s:SetSize(CP_SIZE, CP_SIZE)
+      s:SetPoint("TOPLEFT", (i - 1) * CP_STEP, 0)
+      local g = pips:CreateTexture(nil, "ARTWORK")
+      g:SetTexture(MEDIA .. "CP_gem")
+      g:SetAllPoints(s)
+      g:Hide()
+      pips.gems[i] = g
+      pips.socks = pips.socks or {}
+      pips.socks[i] = s
     for _, t in ipairs({ s, g }) do   -- smooth when scaled, as Blizzard's own combo art
       if t.SetTexelSnappingBias then pcall(t.SetTexelSnappingBias, t, 0) end
       if t.SetSnapToPixelGrid then pcall(t.SetSnapToPixelGrid, t, false) end
@@ -7937,8 +8159,18 @@ do
     pips:ClearAllPoints()
     pips:SetPoint("BOTTOM", plate, "TOP", 0, PIP_RISE)
     local c = PIP_RAMP[math.min(5, n)]
+    local style = hud.comboStyleNow()
+    local files = style ~= "bar" and hud.comboPipFiles[style] or nil
     for i = 1, 5 do
-      local g = pips.gems[i]
+      local sock, g = pips.socks and pips.socks[i], pips.gems[i]
+      if sock then sock:SetTexture(MEDIA .. (files and files[1] or "CP_socket")) end
+      g:SetTexture(MEDIA .. (files and files[2] or "CP_gem"))
+      g:ClearAllPoints()
+      if files then
+        g:SetPoint("CENTER", sock, "CENTER"); g:SetSize(CP_SIZE * 0.62, CP_SIZE * 0.62)
+      else
+        g:SetPoint("TOPLEFT", sock, "TOPLEFT"); g:SetSize(CP_SIZE, CP_SIZE)
+      end
       if i <= n then g:SetVertexColor(c[1], c[2], c[3]); g:Show() else g:Hide() end
     end
     pips:Show()
