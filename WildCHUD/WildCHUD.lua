@@ -1,4 +1,4 @@
--- WildCHUD 0.2.3. One display that follows your class and your spec.
+-- WildCHUD 0.2.4. One display that follows your class and your spec.
 -- WildCHUD is an edited copy of CHUD 0.1.15. Original code and art: LimJahey1337; see NOTICE.txt.
 -- (c) 2026 LimJahey1337, all rights reserved (see NOTICE.txt).
 -- WildCHUD's core (2026-10-23 [B]): the framework every class HUD shares, cut out of Priest HUD 0.1.1 so that one fix
@@ -56,7 +56,7 @@
 --   (/wchud is short for /chud)
 
 local ADDON, ns = ...
-local VERSION = "0.2.3"
+local VERSION = "0.2.4"
 local _, CLASS = UnitClass("player")
 local C = ns and ns.classes and ns.classes[CLASS]   -- the class's file (Classes\*.lua): what its specs show
 if not C then return end
@@ -4642,7 +4642,7 @@ hud.sideEditFit = function()
   local m = hud.sideMoverFrame
   if not m then
     m = CreateFrame("Frame", nil, f)
-    m:SetFrameLevel((f:GetFrameLevel() or 0) + 3)
+    m:SetFrameLevel((hud:GetFrameLevel() or 0) + 42)   -- above the green container (+38) so the proc bar can be dragged
     m.fill = m:CreateTexture(nil, "BACKGROUND"); m.fill:SetAllPoints()
     m.edges = {}
     for i = 1, 4 do m.edges[i] = m:CreateTexture(nil, "BORDER") end
@@ -4690,7 +4690,7 @@ hud.sideEditFit = function()
     end)
     m.hide = CreateFrame("CheckButton", nil, f, "UICheckButtonTemplate")
     m.hide:SetSize(22, 22)
-    m.hide:SetFrameLevel((f:GetFrameLevel() or 0) + 4)
+    m.hide:SetFrameLevel((hud:GetFrameLevel() or 0) + 43)   -- above the green container (+38)
     m.hide.label = m.hide:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     m.hide.label:SetPoint("LEFT", m.hide, "RIGHT", 0, 1)
     LOC.fix(m.hide.label, "Hide")
