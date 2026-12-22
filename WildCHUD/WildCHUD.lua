@@ -56,7 +56,7 @@
 --   (/wchud is short for /chud)
 
 local ADDON, ns = ...
-local VERSION = "0.2.8"
+local VERSION = "0.2.9"
 local _, CLASS = UnitClass("player")
 local C = ns and ns.classes and ns.classes[CLASS]   -- the class's file (Classes\*.lua): what its specs show
 if not C then return end
@@ -8601,13 +8601,25 @@ f:SetScript("OnEvent", function(self, event, a1, a2, a3, a4)
     pendingCast = nil
   elseif event == "SPELL_ACTIVATION_OVERLAY_SHOW" or event == "SPELL_ACTIVATION_OVERLAY_HIDE" then
     -- Shaman HUD 0.1.3 (Druid HUD): if the client ever draws its own Clearcasting overlay, stand aside rather than
-    -- drawing a second pair.
-    local id = plain(a1)
-    local name
-    if id then pcall(function() name = C_Spell.GetSpellName(id) end) end
-    if LOC.en(plain(name)) == "Clearcasting" then
-      hud.cc.blizzard = (event == "SPELL_ACTIVATION_OVERLAY_SHOW")
-      if hud.cc.blizzard then hud.cc.hide() end
+    -- drawing a second pair. WildCHUD 0.2.9 turns the game's spell alerts off on login, so this only runs when
+    -- the player turns them back on in the game's options.
+    local getBool = (C_CVar and C_CVar.GetCVarBool) or GetCVarBool
+    local gameOn = false
+    if getBool then
+      local ok, v = pcall(getBool, "displaySpellActivationOverlays")
+      gameOn = ok and v
+    end
+    if gameOn then
+      local id = plain(a1)
+      local name
+      if id then
+        local ok, n = pcall(C_Spell.GetSpellName, id)
+        if ok then name = n end
+      end
+      if LOC.en(plain(name)) == "Clearcasting" then
+        hud.cc.blizzard = (event == "SPELL_ACTIVATION_OVERLAY_SHOW")
+        if hud.cc.blizzard then hud.cc.hide() end
+      end
     end
   elseif event == "BAG_UPDATE_DELAYED" or (C.imbue and event == "PLAYER_EQUIPMENT_CHANGED") then
     currentMode = nil   -- 2.1.15: a consumable gained or used up can add or drop its slot; 0.1.0: a weapon swap
@@ -8637,6 +8649,15 @@ f:SetScript("OnEvent", function(self, event, a1, a2, a3, a4)
         say(T("Standalone SpellActivationOverlay is also loaded. WildCHUD's built-in copy is off. Disable standalone SpellActivationOverlay to use WildCHUD's copy and its settings."))
       elseif _G.WildCHUDSAOExternal then
         say(T("%s is also loaded. WildCHUD's built-in SpellActivationOverlay is off to prevent double procs."):format(_G.WildCHUDSAOExternal))
+      end
+      -- WildCHUD 0.2.9: turn off the game's own spell alerts so only WildCHUD's SpellActivationOverlay alerts show.
+      if not _G.WildCHUDSAOExternal and not (WildCHUDSADB and WildCHUDSADB.alert and WildCHUDSADB.alert.enabled == false) then
+        local getBool = (C_CVar and C_CVar.GetCVarBool) or GetCVarBool
+        local setCvar = (C_CVar and C_CVar.SetCVar) or SetCVar
+        if getBool and setCvar then
+          local ok, on = pcall(getBool, "displaySpellActivationOverlays")
+          if ok and on then pcall(setCvar, "displaySpellActivationOverlays", false) end
+        end
       end
     end
     if event == "PLAYER_ENTERING_WORLD" and not f.greeted then
