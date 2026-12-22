@@ -256,9 +256,6 @@ local vFlip,hFlip,cw=posInfo.vFlip,posInfo.hFlip,posInfo.cw
 if (WildCHUDSADB and WildCHUDSADB.alert and not WildCHUDSADB.alert.enabled)then
 return
 end
-if SAO.OwnsClearcastingOverlay and SAO:OwnsClearcastingOverlay(spellID)then
-return
-end
 local overlay=SpellActivationOverlay_GetOverlay(self,spellID,position)
 SAO_LastShownOverlay=overlay
 overlay.spellID=spellID

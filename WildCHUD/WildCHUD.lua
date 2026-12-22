@@ -1,4 +1,4 @@
--- WildCHUD 0.2.11. One display that follows your class and your spec.
+-- WildCHUD 0.2.12. One display that follows your class and your spec.
 -- WildCHUD is an edited copy of CHUD 0.1.15. Original code and art: LimJahey1337; see NOTICE.txt.
 -- (c) 2026 LimJahey1337, all rights reserved (see NOTICE.txt).
 -- WildCHUD's core (2026-10-23 [B]): the framework every class HUD shares, cut out of Priest HUD 0.1.1 so that one fix
@@ -30,13 +30,12 @@
 --   /chud combo bar|circles|diamonds|squares|stars   the combo point style
 --   /chud gap 10        space between the icons, -10 to 16
 --   /chud opacity 10-100   the whole HUD's opacity
---   /chud overlay on|off   track Clearcasting procs: the brackets (or Plain's icon)
+--   /chud overlay on|off   track Clearcasting in the HUD (Plain's icon and Omen of Clarity's timer)
 --   /chud mirrors on|off   real auras in combat through Blizzard's mirrors (on), or the cast timers and
 --                           remembered buffs alone (off)
 --   /chud showall       every icon of every spec on screen, whether you know the spell or not, until
 --                           /chud showall again (or a reload)
---   /chud test          every slot of the display in use lit for 15 seconds, for a screenshot, and a pretend
---                           Clearcasting proc
+--   /chud test          every slot of the display in use lit for 15 seconds, for a screenshot
 --   /chud debug        the add-on's vitals in a copy box, for a bug report (WildCHUD_Debug.lua;
 --                           /wchuddebug runs it even when this file failed to load)
 --   /chud click on|off   click-to-cast buttons in all rows; per row: click top|bottom|util on|off
@@ -57,7 +56,7 @@
 --   (/wchud is short for /chud)
 
 local ADDON, ns = ...
-local VERSION = "0.2.11"
+local VERSION = "0.2.12"
 local _, CLASS = UnitClass("player")
 local C = ns and ns.classes and ns.classes[CLASS]   -- the class's file (Classes\*.lua): what its specs show
 if not C then return end
@@ -1574,112 +1573,16 @@ local testUntil = 0   -- the Test lights the display until then
 -- 0.1.3 (2026-10-21 [B]), his: "clearcasting should behave the same as druid which has clearcasting also". Druid
 -- HUD's Clearcasting, for Elemental Focus (16164: a 10% chance on a Fire, Frost or Nature damage spell; its buff 16246
 -- makes the next elemental damage spell cost no mana, one charge, 15 s; Forever's data, wago DB2 70450):
---   - brackets beside your character, as retail draws them (Radiant and Smooth); the Plain theme shows a
---     Clearcasting icon instead, at the end of Elemental's top row;
---   - in combat, where the aura can be hidden, it's read from the spell costs (below);
---   - "Track Clearcasting procs" in the menu (/chud overlay on|off) switches all of it;
---   - /chud test shows a pretend 15-second proc.
+--   - WildCHUD 0.2.12: WildCHUD draws no Clearcasting proc overlay of its own. The bundled SpellActivationOverlay
+--     draws all proc overlays for every class (Druid Omen of Clarity and Shaman Elemental Focus included);
+--   - in combat, where the aura can be hidden, it's read from the spell costs (below) for the Plain icon and the timer;
+--   - "Track Clearcasting procs" in the menu (/chud overlay on|off) switches the HUD tracking off or on.
 -- Not ported: Omen of Clarity's 10 s internal cooldown icon. Elemental Focus has none in Forever's data
 -- (SpellAuraOptions: no ProcCategoryRecovery; Omen of Clarity's is 10000 ms).
--- Brackets: two 102x205 panels either side of a 205 box at screen centre, the right one mirrored, where Blizzard's
--- SpellActivationOverlay puts them. They stand still and burn down from both tips as the proc runs out. The image is
--- Druid HUD's caster pair (natures_grace, file 450929, green), drawn by file number, so none of Blizzard's files ship;
--- it is in Forever's client (Druid HUD, his test 2026-10-12). Everything lives on hud.cc (the main chunk's locals are
--- near Lua 5.1's limit).
 ---------------------------------------------------------------------------------------------
-hud.cc = { base = {}, shown = false, blizzard = false }
-if C.clearcasting then   -- the brackets' frames, for a class file that says so (Shaman HUD)
-  -- WildCHUD 0.1.0 (Druid HUD's two): the vines by file number, the class file's C.CC_ART, picked by the mode's kind
-  -- (cat and bear are "feral", orange; the rest "caster", green). Shaman HUD's one picture is the caster's.
-  local ART = C.CC_ART or { caster = 450929 }
-  local LONG, SHORT = 256 * 0.8, 128 * 0.8
-  local FEATHER = 0.3 -- share of the visible height given to each feathered tip
-  local overlay = CreateFrame("Frame", "WildCHUDClearcasting", UIParent)
-  overlay:SetSize(LONG, LONG)
-  overlay:SetPoint("CENTER")
-  overlay:Hide()
-
-  local function alphaGradient(tex, bottomAlpha, topAlpha)
-    if CreateColor and tex.SetGradient then
-      pcall(tex.SetGradient, tex, "VERTICAL", CreateColor(1, 1, 1, bottomAlpha), CreateColor(1, 1, 1, topAlpha))
-    elseif tex.SetGradientAlpha then
-      pcall(tex.SetGradientAlpha, tex, "VERTICAL", 1, 1, 1, bottomAlpha, 1, 1, 1, topAlpha)
-    end
-  end
-
-  local function overlaySide(point, relPoint, mirrored)
-    local f = CreateFrame("Frame", nil, overlay)
-    f:SetSize(SHORT, LONG)
-    f:SetPoint(point, overlay, relPoint, 0, 0)
-    f.l, f.r = mirrored and 1 or 0, mirrored and 0 or 1
-    f.tex = f:CreateTexture(nil, "ARTWORK")   -- the solid middle
-    f.tex:SetPoint("CENTER")
-    f.top = f:CreateTexture(nil, "ARTWORK")   -- feathered upper tip
-    f.top:SetPoint("BOTTOM", f.tex, "TOP")
-    alphaGradient(f.top, 1, 0)
-    f.bot = f:CreateTexture(nil, "ARTWORK")   -- feathered lower tip
-    f.bot:SetPoint("TOP", f.tex, "BOTTOM")
-    alphaGradient(f.bot, 0, 1)
-    for _, tx in ipairs({ f.tex, f.top, f.bot }) do
-      tx:SetWidth(SHORT)
-      -- The slice heights change by fractions of a pixel every frame; with snapping on, each edge rounds to the
-      -- pixel grid on its own and the artwork shivers. Draw them unsnapped.
-      if tx.SetSnapToPixelGrid then tx:SetSnapToPixelGrid(false) end
-      if tx.SetTexelSnappingBias then tx:SetTexelSnappingBias(0) end
-      tx:SetTexture(ART.caster)
-    end
-    function f:SetImage(path)
-      self.tex:SetTexture(path); self.top:SetTexture(path); self.bot:SetTexture(path)
-    end
-    -- frac: share of the proc left, 1 = whole image, 0 = gone. The visible part is always the image's own middle;
-    -- texture rows 0 (top) to 1 (bottom).
-    function f:SetFrac(frac)
-      frac = math.max(0, math.min(1, frac))
-      self.frac = frac
-      local h = LONG * frac
-      if h < 1 then self.tex:Hide(); self.top:Hide(); self.bot:Hide(); return end
-      local band = h * FEATHER
-      local v0, v1 = (1 - frac) / 2, (1 + frac) / 2
-      local vb = band / LONG
-      self.top:SetHeight(band); self.top:SetTexCoord(self.l, self.r, v0, v0 + vb)
-      self.tex:SetHeight(h - 2 * band); self.tex:SetTexCoord(self.l, self.r, v0 + vb, v1 - vb)
-      self.bot:SetHeight(band); self.bot:SetTexCoord(self.l, self.r, v1 - vb, v1)
-      self.tex:Show(); self.top:Show(); self.bot:Show()
-    end
-    f:SetFrac(1)
-    return f
-  end
-  local left, right = overlaySide("RIGHT", "LEFT", false), overlaySide("LEFT", "RIGHT", true)
-
-  -- exp/dur: when the proc ends and how long it lasts; nil when unknown (secret): the image stays whole till it goes.
-  local C = hud.cc
-  local function drawBurn()
-    local frac = 1
-    if C.exp and C.dur and C.dur > 0 then frac = (C.exp - GetTime()) / C.dur end
-    left:SetFrac(frac); right:SetFrac(frac)
-  end
-  overlay:SetScript("OnUpdate", drawBurn)
-  C.frame, C.left, C.right = overlay, left, right
-  function C.show(expiration, duration, kind)
-    C.exp, C.dur = plain(expiration), plain(duration)
-    kind = ART[kind] and kind or "caster"
-    if C.kind ~= kind then left:SetImage(ART[kind]); right:SetImage(ART[kind]); C.kind = kind end
-    if not C.shown then
-      overlay:Show()
-      if SOUNDKIT and SOUNDKIT.UI_POWER_AURA_GENERIC then pcall(PlaySound, SOUNDKIT.UI_POWER_AURA_GENERIC) end
-    end
-    C.shown = true
-    drawBurn()
-  end
-  function C.hide()
-    if not C.shown then return end
-    overlay:Hide()
-    C.shown, C.exp, C.dur, C.kind = false, nil, nil, nil
-  end
-else   -- every other class: nothing drawn, nothing to hide
-  function hud.cc.show() end
-  function hud.cc.hide() end
-end
+hud.cc = { base = {} }
+function hud.cc.show() end
+function hud.cc.hide() end
 
 -- Clearcasting in combat (Druid HUD's way). It procs mid-fight, so there is no earlier reading to remember, and the
 -- aura can be hidden. Spell costs are never secret (GetSpellPowerCost carries no secret flag in Forever's docs), and
@@ -1688,7 +1591,6 @@ end
 -- probes are the spells its buff touches (16246's class mask in Forever's SpellClassOptions, 70450). Maelstrom Weapon
 -- at five makes only Lightning Bolt free, so it never reads as Clearcasting: the other probes still cost.
 hud.cc.PROBES = C.CC_PROBES or {}
-hud.CC_BUFF = C.clearcasting and C.procIDs and C.procIDs["Clearcasting"] and C.procIDs["Clearcasting"][1] or nil   -- 0.2.11: bundled SAO steps aside for it
 -- WildCHUD 0.1.0 (Druid): the saved names of what the HUD has seen, the class file's when it has its own (Druid HUD's
 -- omenSeen; a stacks slot's in C.STACKS_SEEN_KEY, Eclipse's eclipseSeen), so that add-on's saved table means the same
 hud.CC_SEEN = C.CC_SEEN or "ccSeen"
@@ -3788,16 +3690,10 @@ local function setBar(b, cur, max, percent)   -- percent: manaPercent or healthP
 end
 
 -- 0.1.3 (Druid HUD): Clearcasting each update. A proc read (for real or from the costs) marks it seen, for the Plain
--- icon; the brackets follow it, or /chud test's pretend proc. Plain draws the icon instead.
+-- icon and Omen of Clarity's timer. WildCHUD 0.2.12: no Clearcasting overlay is drawn here; bundled SAO draws it.
 function hud.cc.update(mode)
-  if not C.clearcasting then return end   -- the class file's (Shaman HUD); every other class: no brackets, no reads
-  local CC = hud.cc
-  local owned = db.overlay and true or false   -- 0.2.11: one Clearcasting overlay only (bundled SAO hides its copy)
-  if owned ~= CC.owned then
-    CC.owned = owned
-    if type(ns.SyncOwnClearcastingOverlay) == "function" then ns.SyncOwnClearcastingOverlay(hud.CC_BUFF, owned) end
-  end
-  local C = CC
+  if not C.clearcasting then return end   -- the class file's (Shaman HUD); every other class: no reads
+  local C = hud.cc
   if not aurasHidden() then C.byCost() end   -- normal costs, collected out of combat
   local a = findAura("player", "HELPFUL", "Clearcasting")
   if a and not db[hud.CC_SEEN] then db[hud.CC_SEEN] = true; currentMode = nil end
@@ -3806,13 +3702,6 @@ function hud.cc.update(mode)
     hud.omenLast, hud.omenAt = C.seenAt, C.seenAt
     if not db[hud.CC_SEEN] then db[hud.CC_SEEN] = true; currentMode = nil end
   end
-  -- Druid HUD: /druidhud test stands in for a real proc, so it follows form changes the same way
-  local kind = mode and mode.feral and "feral" or "caster"
-  local wings = db.overlay and db.theme ~= "plain"
-  if not wings or C.blizzard or _G.WildCHUDSAOExternal then C.hide()
-  elseif GetTime() < testUntil then C.show(testUntil, 15, kind)
-  elseif a then C.show(a.expirationTime, a.duration, kind)
-  else C.hide() end
 end
 
 -- WildCHUD 0.1.2 (Druid HUD 2.4.9): Korbraga's asks on Druid HUD's CurseForge page (2026-11-08), built at his go-ahead ("lets go with a and get it
@@ -5587,12 +5476,10 @@ hud.inCombat = (InCombatLockdown and InCombatLockdown()) and true or false
 function hud.applyShown(testing)
   local off = db.formShown and db.formShown[hud.modeKey or C.LEVELING] == false
   if db.showAlways == false and not hud.inCombat and not testing then off = true end
-  -- 2.4.1, his: an opacity slider that "just controls opacity of the entire apparatus": the HUD (and everything on
-  -- it, and 0.1.3 the Clearcasting brackets, as Druid HUD's vines)
+  -- 2.4.1, his: an opacity slider that "just controls opacity of the entire apparatus": the HUD (and everything on it)
   local op = (db.opacity or 1) * hud.fade.alpha(testing)
   local a = (off and not E.on) and 0 or op
   hud:SetAlpha(a)
-  if hud.cc.frame then hud.cc.frame:SetAlpha(op) end
   if _G["WildCHUDComboPips"] then _G["WildCHUDComboPips"]:SetAlpha(op) end   -- Druid HUD: the floating combo points
 end
 
@@ -8371,17 +8258,11 @@ SlashCmdList["WILDCHUD"] = function(msg)
     for name in pairs(C.CAST_NOTE or {}) do hud.castOn[name] = { start = GetTime(), duration = 15, name = T("Test Player"), test = true } end
     update()
     C_Timer.After(15.1, update)
-    if C.forms then say(T("pretend Clearcasting and Innervate for 15 seconds. Clearcasting: orange in cat or bear, green otherwise; shift forms to see it swap. Innervate shows \"Test Player\" out of form. In cat, combo points build one every 2 s and hold at five. Every icon of this display is lit for the 15 seconds.")) end
-    if not C.forms then say(T(not C.clearcasting and "every icon of this spec's display is lit for 15 seconds."
-      or not db.overlay and "every icon of this spec's display is lit for 15 seconds, with a pretend Clearcasting proc (Clearcasting tracking is off)."
-      or db.theme == "plain" and "every icon of this spec's display is lit for 15 seconds, with a pretend Clearcasting proc (Plain: its icon)."
-      or "every icon of this spec's display is lit for 15 seconds, with a pretend Clearcasting proc (the brackets).")) end
+    say(T("every icon of this spec's display is lit for 15 seconds."))
   elseif cmd == "overlay" and C.clearcasting and (arg == "on" or arg == "off") then
-    -- 0.1.3 (Druid HUD): Clearcasting tracking, the brackets and Plain's icon both
-    db.overlay = (arg == "on"); if not db.overlay then hud.cc.hide() end; currentMode = nil; update()
-    if C.forms then say(T(arg == "on" and "Clearcasting tracking on." or "Clearcasting tracking off."))   -- Druid HUD's words
-    else say(T(arg == "on" and "Clearcasting tracking on: brackets beside you (Plain: an icon in Elemental's top row)."
-      or "Clearcasting tracking off.")) end
+    -- 0.1.3 (Druid HUD): Clearcasting tracking (Plain's icon and Omen of Clarity's timer; bundled SAO draws the proc overlay)
+    db.overlay = (arg == "on"); currentMode = nil; update()
+    say(T(arg == "on" and "Clearcasting tracking on." or "Clearcasting tracking off."))
   elseif cmd == "side" and (arg == "on" or arg == "off") then
     db.side = arg == "on"; update()
     say(T(arg == "on" and "proc and debuff bar on." or "proc and debuff bar off."))
@@ -8397,7 +8278,7 @@ SlashCmdList["WILDCHUD"] = function(msg)
     if hud.minimapUpdate then hud.minimapUpdate() end
     say(T(arg == "on" and "minimap button on." or "minimap button off."))
   elseif cmd == "hide" then
-    db.shown = false; hud:Hide(); hud.cc.hide()
+    db.shown = false; hud:Hide()
     if hud.fade and hud.fade.refresh then hud.fade.refresh() end
     say(T("hidden. /chud show brings it back."))
   elseif cmd == "health" and (arg == "on" or arg == "off") then
@@ -8533,10 +8414,6 @@ if C.imbue then   -- Rogue HUD 0.1.0: a class with weapon imbues (its file's C.i
   pcall(f.RegisterUnitEvent, f, "UNIT_INVENTORY_CHANGED", "player")   -- a poison or imbue put on (Blizzard's buff frame)
 end
 if C.totems then pcall(f.RegisterEvent, f, "PLAYER_TOTEM_UPDATE") end   -- Shaman HUD 0.1.0: a totem down, run out or destroyed
-if C.clearcasting then   -- Shaman HUD 0.1.3 (Druid HUD): the client's own Clearcasting art
-  pcall(f.RegisterEvent, f, "SPELL_ACTIVATION_OVERLAY_SHOW")
-  pcall(f.RegisterEvent, f, "SPELL_ACTIVATION_OVERLAY_HIDE")
-end
 f:RegisterUnitEvent("UNIT_POWER_FREQUENT", "player")
 pcall(f.RegisterUnitEvent, f, "UNIT_HEALTH", "player", "target")   -- 2.4.6: the health bar; 0.3.6: Execute's range
 pcall(f.RegisterUnitEvent, f, "UNIT_MAXHEALTH", "player")
@@ -8655,28 +8532,6 @@ f:SetScript("OnEvent", function(self, event, a1, a2, a3, a4)
     pendingCast = nil
   elseif event == "CVAR_UPDATE" then
     if a1 == nil or a1 == "displaySpellActivationOverlays" then hud.muteGameAlerts() end
-  elseif event == "SPELL_ACTIVATION_OVERLAY_SHOW" or event == "SPELL_ACTIVATION_OVERLAY_HIDE" then
-    -- Shaman HUD 0.1.3 (Druid HUD): if the client ever draws its own Clearcasting overlay, stand aside rather than
-    -- drawing a second pair. WildCHUD 0.2.9 turns the game's spell alerts off on login, so this only runs when
-    -- the player turns them back on in the game's options.
-    local getBool = (C_CVar and C_CVar.GetCVarBool) or GetCVarBool
-    local gameOn = false
-    if getBool then
-      local ok, v = pcall(getBool, "displaySpellActivationOverlays")
-      gameOn = ok and v
-    end
-    if gameOn then
-      local id = plain(a1)
-      local name
-      if id then
-        local ok, n = pcall(C_Spell.GetSpellName, id)
-        if ok then name = n end
-      end
-      if LOC.en(plain(name)) == "Clearcasting" then
-        hud.cc.blizzard = (event == "SPELL_ACTIVATION_OVERLAY_SHOW")
-        if hud.cc.blizzard then hud.cc.hide() end
-      end
-    end
   elseif event == "BAG_UPDATE_DELAYED" or (C.imbue and event == "PLAYER_EQUIPMENT_CHANGED") then
     currentMode = nil   -- 2.1.15: a consumable gained or used up can add or drop its slot; 0.1.0: a weapon swap
   elseif hud.TALENT_EVENTS[event] then

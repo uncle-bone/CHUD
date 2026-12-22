@@ -107,9 +107,9 @@ function D.report()
         c[#c + 1] = n .. " " .. tostring(v)
       end
       local by = hud.cc.byCost()
-      return ("tracking %s, theme %s, talent %s, seen %s, by cost %s (%s), brackets %s"):format(onoff(db.overlay),
+      return ("tracking %s, theme %s, talent %s, seen %s, by cost %s (%s)"):format(onoff(db.overlay),
         tostring(db.theme), tostring(hud.talents and hud.talents[cf.CC_TALENT] or 0), tostring(db.ccSeen or false),
-        by == nil and "nothing to go on" or tostring(by), table.concat(c, ", "), tostring(hud.cc.shown))
+        by == nil and "nothing to go on" or tostring(by), table.concat(c, ", "))
     end)
   end
   add("state", function()
