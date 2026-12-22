@@ -1,4 +1,4 @@
--- WildCHUD 0.2.7. One display that follows your class and your spec.
+-- WildCHUD 0.2.8. One display that follows your class and your spec.
 -- WildCHUD is an edited copy of CHUD 0.1.15. Original code and art: LimJahey1337; see NOTICE.txt.
 -- (c) 2026 LimJahey1337, all rights reserved (see NOTICE.txt).
 -- WildCHUD's core (2026-10-23 [B]): the framework every class HUD shares, cut out of Priest HUD 0.1.1 so that one fix
@@ -56,7 +56,7 @@
 --   (/wchud is short for /chud)
 
 local ADDON, ns = ...
-local VERSION = "0.2.7"
+local VERSION = "0.2.8"
 local _, CLASS = UnitClass("player")
 local C = ns and ns.classes and ns.classes[CLASS]   -- the class's file (Classes\*.lua): what its specs show
 if not C then return end
@@ -580,8 +580,9 @@ hud.hpNudge = 0
 function hud.energyRead(preview)
   if not (C.forms and db and db.energyAll and known["Cat Form"]) then return false end
   local E = (Enum and Enum.PowerType and Enum.PowerType.Energy) or 3
-  local ok, e, ex = pcall(function() return UnitPower("player", E), UnitPowerMax("player", E) end)
-  if not ok then return false end
+  local ok, e = pcall(UnitPower, "player", E)
+  local ok2, ex = pcall(UnitPowerMax, "player", E)
+  if not ok or not ok2 then return false end
   if not secret(ex) and (ex or 0) <= 0 then
     if not preview then return false end
     e, ex = 100, 100                                         -- edit mode lights every tracker, as the power preview does
@@ -1690,9 +1691,8 @@ hud.cc.PROBES = C.CC_PROBES or {}
 hud.CC_SEEN = C.CC_SEEN or "ccSeen"
 hud.cc.COMBO = (Enum and Enum.PowerType and Enum.PowerType.ComboPoints) or 4   -- Druid HUD: a finisher's points aren't a cost   -- the class file's (Shaman HUD: the spells Elemental Focus's buff touches)
 function hud.cc.costOf(name)
-  local list
-  pcall(function() list = C_Spell.GetSpellPowerCost(LOC.loc(name)) end)
-  if type(list) ~= "table" or secret(list) then return nil end
+  local ok, list = pcall(C_Spell.GetSpellPowerCost, LOC.loc(name))
+  if not ok or type(list) ~= "table" or secret(list) then return nil end
   local total
   for _, c in ipairs(list) do
     if type(c) == "table" and plain(c.type) ~= nil and plain(c.type) ~= hud.cc.COMBO then
@@ -1706,7 +1706,10 @@ end
 -- proof it is not simply a free spell: that spell has been seen at a real cost (collected in and out of combat), or
 -- Clearcasting itself was read for real before the aura went hidden (seenAt).
 function hud.cc.byCost()
-  local C, zero, paid, proven = hud.cc, 0, 0, false
+  local C = hud.cc
+  local now = GetTime()
+  if C.costAt and now - C.costAt < 0.1 then return C.costVal end
+  local zero, paid, proven = 0, 0, false
   for _, n in ipairs(C.PROBES) do
     if known[n] then
       local c = C.costOf(n)
@@ -1714,9 +1717,12 @@ function hud.cc.byCost()
       elseif c == 0 then zero = zero + 1; if C.base[n] then proven = true end end
     end
   end
-  if paid > 0 then return false end
-  if zero > 0 and (proven or C.seenAt) then return true end
-  return nil
+  local res
+  if paid > 0 then res = false
+  elseif zero > 0 and (proven or C.seenAt) then res = true
+  else res = nil end
+  C.costAt, C.costVal = now, res
+  return res
 end
 function hud.cc.fromCost()
   local C = hud.cc
@@ -1805,9 +1811,11 @@ end
 local buffMemory = {}   -- name -> { exp =, dur =, count = }
 
 local function aurasHidden()
-  local h
-  if C_Secrets and C_Secrets.ShouldAurasBeSecret then pcall(function() h = plain(C_Secrets.ShouldAurasBeSecret()) end) end
-  if h ~= nil then return h end
+  local C = C_Secrets
+  if C and C.ShouldAurasBeSecret then
+    local ok, h = pcall(C.ShouldAurasBeSecret)
+    if ok then h = plain(h); if h ~= nil then return h end end
+  end
   return (InCombatLockdown and InCombatLockdown()) and true or false
 end
 
@@ -1908,8 +1916,7 @@ local function showAura(s, aura, unit)
 end
 
 local function showCooldown(s, name)
-  local info
-  local ok = pcall(function() info = C_Spell.GetSpellCooldown(LOC.loc(name)) end)
+  local ok, info = pcall(C_Spell.GetSpellCooldown, LOC.loc(name))
   if not ok or not info then
     s:SetAlpha(0.35); s.cd:Clear(); return
   end
@@ -1918,9 +1925,8 @@ local function showCooldown(s, name)
   if secret(start) or secret(duration) then
     -- Secret cooldown: hand Blizzard's duration object to the widget. Whether it is running
     -- is asked of the object; if even that is secret, leave the icon undimmed.
-    local obj
-    pcall(function() obj = C_Spell.GetSpellCooldownDuration(LOC.loc(name), true) end)
-    if durationObjectCooldown(s.cd, obj) then
+    local okD, obj = pcall(C_Spell.GetSpellCooldownDuration, LOC.loc(name), true)
+    if okD and durationObjectCooldown(s.cd, obj) then
       local z
       pcall(function() z = obj:IsZero() end)
       onCd = (plain(z) == false)
@@ -2234,23 +2240,22 @@ hud.AMMO_SLOT = INVSLOT_AMMO or 0
 hud.classFile = C   -- the debug file reads the class's switches (totems, imbue, clearcasting) here
 hud.itemInfo = function(def)
   if def.ammo then
-    local ok, id, n = pcall(function()
-      return GetInventoryItemID("player", hud.AMMO_SLOT), GetInventoryItemCount("player", hud.AMMO_SLOT)
-    end)
-    id, n = ok and plain(id) or nil, ok and plain(n) or 0
+    local ok, id = pcall(GetInventoryItemID, "player", hud.AMMO_SLOT)
+    local ok2, n = pcall(GetInventoryItemCount, "player", hud.AMMO_SLOT)
+    id, n = ok and plain(id) or nil, ok2 and plain(n) or 0
     if not id then return 0, nil end
     return n, id
   end
   local total, best = 0, nil
   for _, id in ipairs(def.ids) do
-    local ok, n = pcall(function() return C_Item.GetItemCount(id) end)
+    local ok, n = pcall(C_Item.GetItemCount, id)
     n = ok and plain(n) or 0
     if n > 0 then total = total + n; best = best or id end
   end
   return total, best
 end
 hud.itemCooling = function(id)
-  local ok, start, dur = pcall(function() return C_Container.GetItemCooldown(id) end)
+  local ok, start, dur = pcall(C_Container.GetItemCooldown, id)
   if not ok then return false end
   start, dur = plain(start), plain(dur)
   return (start and dur and dur > 1.5 and start + dur > GetTime()) and true or false, start, dur
@@ -2270,9 +2275,8 @@ end
 hud.showItem = function(s, def)
   local total, best = hud.itemInfo(def)
   local id = def.iconItem or best or def.ids[1]
-  local tex
-  pcall(function() tex = C_Item.GetItemIconByID(id) end)
-  tex = tex or 134400
+  local okT, tex = pcall(C_Item.GetItemIconByID, id)
+  tex = (okT and tex) or 134400
   if s.itemTex ~= tex then s.icon:SetTexture(tex); s.itemTex = tex end
   glow(s)
   s.count:SetText(total > 0 and total or "")
@@ -2291,7 +2295,8 @@ end
 -- after 3 s is taken as a fresh proc.
 hud.showCastProc = function(s, def)
   local ct
-  pcall(function() local i = C_Spell.GetSpellInfo(LOC.loc(def.probe)); ct = i and plain(i.castTime) end)
+  local okI, info = pcall(C_Spell.GetSpellInfo, LOC.loc(def.probe))
+  if okI and info then ct = plain(info.castTime) end
   local hidden = aurasHidden()
   local real = (not hidden) and readAura("player", "HELPFUL", def.name) or nil
   if ct and ct > 0 then
@@ -2519,7 +2524,15 @@ end
 -- GetWeaponEnchantInfo where that is missing. hand: "main" or "off". Returns the seconds left; false: none; nil: it
 -- can't be told. Which Enum.WeaponSlot is which hand is read from its key's name (MainHand / OffHand), unmeasured on
 -- Forever: a key naming neither falls back to the old call's order (main hand first).
+hud.imbueCache = {}
 hud.readImbue = function(hand)
+  local now = GetTime()
+  local c = hud.imbueCache[hand]
+  if c and now - c.at < 0.2 then
+    local v = c.v
+    if type(v) == "number" then v = math.max(0, v - (now - c.at)) end
+    return v
+  end
   local left, any, unread, matched = nil, false, false, false
   local function take(has, ms)
     if secret(has) or secret(ms) then unread = true; return end
@@ -2529,33 +2542,37 @@ hud.readImbue = function(hand)
       if ms and (not left or ms / 1000 < left) then left = ms / 1000 end
     end
   end
-  pcall(function()
-    if not (C_Item and C_Item.GetWeaponEnchantInfo and Enum and Enum.WeaponSlot) then return end
-    for key, slotID in pairs(Enum.WeaponSlot) do
-      local k = tostring(key):lower()
-      if hand == nil or (hand == "main" and k:find("main")) or (hand == "off" and k:find("off")) then   -- nil: either (Shaman HUD)
-        matched = true
-        local list = C_Item.GetWeaponEnchantInfo(slotID)
-        if secret(list) then unread = true
-        elseif type(list) == "table" then
-          if list.hasEnchant ~= nil then take(list.hasEnchant, list.timeLeft) end
-          for _, e in pairs(list) do if type(e) == "table" then take(e.hasEnchant, e.timeLeft) end end
+  if C_Item and C_Item.GetWeaponEnchantInfo and Enum and Enum.WeaponSlot then
+    pcall(function()
+      for key, slotID in pairs(Enum.WeaponSlot) do
+        local k = tostring(key):lower()
+        if hand == nil or (hand == "main" and k:find("main")) or (hand == "off" and k:find("off")) then   -- nil: either (Shaman HUD)
+          matched = true
+          local list = C_Item.GetWeaponEnchantInfo(slotID)
+          if secret(list) then unread = true
+          elseif type(list) == "table" then
+            if list.hasEnchant ~= nil then take(list.hasEnchant, list.timeLeft) end
+            for _, e in pairs(list) do if type(e) == "table" then take(e.hasEnchant, e.timeLeft) end end
+          end
         end
       end
-    end
-  end)
+    end)
+  end
   if not matched then
-    if not pcall(function()
-      local hasM, msM, _, _, hasO, msO = GetWeaponEnchantInfo()
-      if hand ~= "off" then take(hasM, msM) end
-      if hand ~= "main" then take(hasO, msO) end
-    end) then
+    local ok2, hasM, msM, _, _, hasO, msO = pcall(GetWeaponEnchantInfo)
+    if not ok2 then
+      hud.imbueCache[hand] = { at = now, v = nil }
       return nil
     end
+    if hand ~= "off" then take(hasM, msM) end
+    if hand ~= "main" then take(hasO, msO) end
   end
-  if any then return left or 0 end
-  if unread then return nil end
-  return false
+  local v
+  if any then v = left or 0
+  elseif unread then v = nil
+  else v = false end
+  hud.imbueCache[hand] = { at = now, v = v }
+  return v
 end
 -- 0.1.0: a weapon in that hand (16 main, 17 off), by its item class (2, a weapon); nil: it can't be read yet.
 hud.weaponIn = function(hand)
@@ -2654,8 +2671,6 @@ hud.procIDs = C.procIDs or {}
 -- is readable and not the buff's skipped. A slot with no IDs listed (none here) reads by name, as Warrior HUD's.
 hud.stackBuff = function(def)
   local ids = hud.procIDs[def.name]
-  local names = { def.name }
-  for _, n in ipairs(def.buffs or {}) do names[#names + 1] = n end
   if ids and C_UnitAuras and C_UnitAuras.GetPlayerAuraBySpellID then
     for _, id in ipairs(ids) do
       local ok, r = pcall(C_UnitAuras.GetPlayerAuraBySpellID, id)
@@ -2663,6 +2678,8 @@ hud.stackBuff = function(def)
     end
     return nil
   end
+  local names = { def.name }
+  for _, n in ipairs(def.buffs or {}) do names[#names + 1] = n end
   for _, n in ipairs(names) do
     local a = findAura("player", "HELPFUL", n)
     local id = a and plain(a.spellId)
@@ -3368,8 +3385,12 @@ end
 local function showSlot(s, def, hasTarget, i)
   if s.rangeRed then s.icon:SetVertexColor(1, 1, 1); s.rangeRed = nil end   -- only the red this drew, before the kind's own
   local aura = hud.showSlotKind(s, def, hasTarget, i)
-  s.rangeDef = (hasTarget and not hud.testing) and def or nil   -- what the range ticker asks about
-  if s.rangeDef and hud.outOfRange(def) then s.icon:SetVertexColor(1, 0.3, 0.3); s.rangeRed = true end
+  local rdef = (hasTarget and not hud.testing) and def or nil   -- what the range ticker asks about
+  if s.rangeDef ~= rdef or hud.rangesDirty then   -- WildCHUD 0.2.8: ask the game only when target or slot changes
+    s.rangeDef = rdef
+    s.rangeNow = (rdef and hud.outOfRange(rdef)) and true or nil
+  end
+  if s.rangeNow and s.rangeDef then s.icon:SetVertexColor(1, 0.3, 0.3); s.rangeRed = true end
   return aura
 end
 
@@ -3441,8 +3462,9 @@ end
 local regen = { last = nil, fsrAt = nil, gainAt = nil, gain = nil, ticking = false, fast = 0 }
 
 local function readMana()
-  local ok, m, mx = pcall(function() return UnitPower("player", MANA), UnitPowerMax("player", MANA) end)
-  if not ok then return nil, nil end
+  local ok, m = pcall(UnitPower, "player", MANA)
+  local ok2, mx = pcall(UnitPowerMax, "player", MANA)
+  if not ok or not ok2 then return nil, nil end
   return m, mx
 end
 
@@ -3612,6 +3634,7 @@ end
 -- row's label band. The frame grew by the same 14 px.
 local function buildSlots(mode)
   wipe(activeSlots)
+  hud.sideList = nil
   hud.mirClearWants()
   -- 0.3.17 (Druid HUD 2.4.7): icons added from other specs (edit mode) keep the row they have there, after this spec's
   -- own. One that finds its row full goes in another: the top row's into the bottom row, the bottom row's into the top,
@@ -3730,6 +3753,7 @@ end
 -- client), so they are handed over as they are.
 local function setBar(b, cur, max, percent)   -- percent: manaPercent or healthPercent, for the (n%)
   if secret(cur) or secret(max) then
+    b._bCur, b._bMax, b._tCur, b._tMax, b._tPct = nil, nil, nil, nil, nil
     pcall(b.SetMinMaxValues, b, 0, max)
     pcall(b.SetValue, b, cur)
     local ok = false
@@ -3743,14 +3767,19 @@ local function setBar(b, cur, max, percent)   -- percent: manaPercent or healthP
     return nil, nil
   end
   cur, max = cur or 0, max or 0
-  b:SetMinMaxValues(0, max > 0 and max or 1)
-  b:SetValue(cur)
-  if max <= 0 then
-    b.text:SetText("")
-  elseif percent then
-    b.text:SetFormattedText("%d / %d  (%d%%)", cur, max, math.floor(cur / max * 100 + 0.5))
-  else
-    b.text:SetFormattedText("%d / %d", cur, max)
+  local top = max > 0 and max or 1
+  if b._bMax ~= top then b:SetMinMaxValues(0, top); b._bMax = top end
+  if b._bCur ~= cur then b:SetValue(cur); b._bCur = cur end
+  local pct = percent and max > 0 and math.floor(cur / max * 100 + 0.5) or nil
+  if b._tCur ~= cur or b._tMax ~= max or b._tPct ~= pct then
+    b._tCur, b._tMax, b._tPct = cur, max, pct
+    if max <= 0 then
+      b.text:SetText("")
+    elseif pct then
+      b.text:SetFormattedText("%d / %d  (%d%%)", cur, max, pct)
+    else
+      b.text:SetFormattedText("%d / %d", cur, max)
+    end
   end
   return cur, max
 end
@@ -3788,8 +3817,9 @@ end
 function hud.energyUnder(preview)
   if not (C.forms and db and db.energyAll and hud.manaOn and known["Cat Form"]) then return false end
   local E = (Enum and Enum.PowerType and Enum.PowerType.Energy) or 3
-  local ok, e, ex = pcall(function() return UnitPower("player", E), UnitPowerMax("player", E) end)
-  if not ok then return false end
+  local ok, e = pcall(UnitPower, "player", E)
+  local ok2, ex = pcall(UnitPowerMax, "player", E)
+  if not ok or not ok2 then return false end
   if not secret(ex) and (ex or 0) <= 0 then
     if not preview then return false end
     e, ex = 100, 100                                         -- edit mode lights every tracker, as the power preview does
@@ -4763,7 +4793,8 @@ hud.sideUpdate = function(hasTarget)
     s:Show()
     return s
   end
-  local list = hud.sideCandidates()
+  local list = hud.sideList
+  if not list then list = hud.sideCandidates(); hud.sideList = list end
   if edit or test then
     for _, def in ipairs(list) do
       if not place(def, true) then break end
@@ -4961,12 +4992,13 @@ local function update()
     -- read the same way: "the combo tracker does not read based off of its target"). The pool
     -- first could show points built on another mob; the target's count is the spendable one,
     -- the pool only a fallback when GetComboPoints is missing.
-    pcall(function()
-      if GetComboPoints then cp = GetComboPoints("player", "target") or 0
-      elseif Enum and Enum.PowerType and Enum.PowerType.ComboPoints then
-        cp = UnitPower("player", Enum.PowerType.ComboPoints)
-      end
-    end)
+    if GetComboPoints then
+      local okcp, v = pcall(GetComboPoints, "player", "target")
+      if okcp then cp = v or 0 end
+    elseif Enum and Enum.PowerType and Enum.PowerType.ComboPoints then
+      local okcp, v = pcall(UnitPower, "player", Enum.PowerType.ComboPoints)
+      if okcp then cp = v end
+    end
     if not secret(cp) and cp == nil then cp = 0 end
     -- /chud test (1.13.0, his ask: quicker results): one pretend point every 2 s from
     -- the start, held at five to the end, so the ramp, the trim at four and five, the
@@ -5013,13 +5045,16 @@ local function update()
   -- Slots and the buff row.
   local hasTarget = plain(UnitExists("target"))
   for i, def in ipairs(activeSlots) do showSlot(slots[i], def, hasTarget, i) end
-  local warnings = {}
+  local warnings = hud.warnBuf
+  if not warnings then warnings = {}; hud.warnBuf = warnings end
+  wipe(warnings)
   local inCombat = InCombatLockdown and InCombatLockdown()
   for i, def in ipairs(activeRow) do
     local aura = showSlot(rowSlots[i], def, hasTarget, i + 1)
     if def.warn and not aura and not inCombat then warnings[#warnings + 1] = T("%s missing"):format(def.ppOn and LOC.spell(def.ppOn) or (def.warnName or def.warnText) and LOC.word(def.warnName or def.warnText) or LOC.spell(def.name)) end   -- Paladin HUD 0.1.0: warnText, for a slot of several names; Rogue HUD 0.1.0: warnName (the hand, "Main Hand Poison")
   end
   for i, def in ipairs(activeUtil) do showSlot(utilSlots[i], def, hasTarget, i + 2) end
+  hud.rangesDirty = nil
   hud.mirRefresh()   -- an ID learned by this update's reads joins its filter now
   hud.mirApply()     -- a heal over time's own-or-target choice follows the target
   hud.cc.update(mode)   -- 0.1.3: Clearcasting's brackets
@@ -5028,11 +5063,44 @@ local function update()
   -- 2.4.0: the low-mana warning is gone. Forever hides mana from add-ons in combat, so it could only
   -- fire out of combat, under a mana bar already showing the percentage. His: "setting a command for
   -- something that does nothing doesnt need to be honored" - its command went with it.
-  warnText:SetText(table.concat(warnings, "   "))
+  local wt = #warnings > 0 and table.concat(warnings, "   ") or ""
+  if hud.warnLast ~= wt then hud.warnLast = wt; warnText:SetText(wt) end
   if not inCombat and hud.ensureClicks then hud.ensureClicks() end   -- personal addition: place/arm the click buttons for every form
   drawSpark()
 end
 hud.doUpdate = update
+-- WildCHUD 0.2.8: high-frequency events share a redraw. A full redraw runs at most once per
+-- 0.08 s from events (power, cooldowns, auras, health); the 0.5 s ticker still refreshes.
+hud.evGap = 0.08
+hud.evAt = 0
+function hud.evTick()
+  local now = GetTime()
+  if now < (hud.evNext or 0) then return end
+  hud.evPending = false
+  hud.evFrame:SetScript("OnUpdate", nil)
+  hud.evFrame:Hide()
+  hud.evAt = now
+  if db then update() end
+end
+function hud.requestUpdate(gap)
+  gap = gap or hud.evGap
+  local now = GetTime()
+  if not hud.evPending and now - hud.evAt >= gap then
+    hud.evAt = now
+    update()
+    return
+  end
+  if not hud.evPending then
+    hud.evPending = true
+    hud.evNext = hud.evAt + gap
+    if not hud.evFrame then
+      hud.evFrame = CreateFrame("Frame")
+      hud.evFrame:Hide()
+    end
+    hud.evFrame:SetScript("OnUpdate", hud.evTick)
+    hud.evFrame:Show()
+  end
+end
 
 ---------------------------------------------------------------------------------------------
 -- Commands and events.
@@ -5295,6 +5363,7 @@ function hud.syncCustom()
     runtime[form] = out
   end
   hud.customDefs = runtime
+  hud.sideList = nil
   if hud.mirRebuild then hud.mirRebuild() end
 end
 function hud.addCustom(form, input, kind)
@@ -5559,17 +5628,12 @@ hud.fade.f:RegisterEvent("PLAYER_STOPPED_MOVING")
 local function fadeTick(self, dt)
   if not db then return end
   local F, now = hud.fade, GetTime()
-  -- QuietHUD can be switched on or off while playing; auto follows it. While the fade is off, check only
-  -- once a second instead of every frame (WildCHUD 0.2.6).
-  if not F.on then
-    if F.nextCheck and now < F.nextCheck then return end
-    F.nextCheck = now + 1
-    if not F.wanted() then return end
-    F.on, F.k, F.last, F.nextCheck = true, 1, now, nil
-    hud.applyShown(hud.testing)
-  elseif not F.wanted() then
+  if not F.on then F.f:SetScript("OnUpdate", nil); return end
+  -- QuietHUD can be switched on or off while playing; auto follows it.
+  if not F.wanted() then
     F.on, F.k, F.last, F.nextCheck = false, 1, now, now + 1
     hud.applyShown(hud.testing)
+    F.f:SetScript("OnUpdate", nil)
     return
   end
   if hud.inCombat or F.moving or UnitExists("target") then F.last = now end
@@ -5582,16 +5646,20 @@ local function fadeTick(self, dt)
   local a = F.alpha(hud.testing)
   if a ~= F.applied and db then F.applied = a; hud.applyShown(hud.testing) end
 end
--- On or off by the setting (and by QuietHUD in auto). From login the ticker runs every frame; while the fade is off
--- it only asks whether it should be on.
+-- On or off by the setting (and by QuietHUD in auto). The per-frame ticker runs only while the fade is on;
+-- while it is off, a 1 s timer checks whether it should start (WildCHUD 0.2.8).
 function hud.fade.refresh()
   local F = hud.fade
   F.on = F.wanted()
   F.k, F.last, F.nextCheck = 1, GetTime(), nil
-  if db and db.shown and db.idleFade ~= false then F.f:SetScript("OnUpdate", fadeTick)
+  if db and db.shown and db.idleFade ~= false and F.on then F.f:SetScript("OnUpdate", fadeTick)
   else F.f:SetScript("OnUpdate", nil) end
   if db then hud.applyShown(hud.testing) end
 end
+C_Timer.NewTicker(1, function()
+  local F = hud.fade
+  if db and db.shown and db.idleFade ~= false and not F.on and F.wanted() then hud.fade.refresh() end
+end)
 function hud.fade.event(_, event)
   if event == "PLAYER_LOGIN" then
     hud.fade.moving = IsPlayerMoving and IsPlayerMoving() and true or false
@@ -8489,6 +8557,8 @@ f:SetScript("OnEvent", function(self, event, a1, a2, a3, a4)
   if not db then return end
   if event == "UNIT_POWER_FREQUENT" then
     onManaChanged()
+    hud.requestUpdate()
+    return
   elseif event == "UNIT_HEAL_PREDICTION" then
     hud.healUpdate()                                         -- 2026-12-08: the heal bar alone, no full redraw
     return
@@ -8515,9 +8585,15 @@ f:SetScript("OnEvent", function(self, event, a1, a2, a3, a4)
   elseif event == "UNIT_AURA" and a1 == "target" then
     onTargetAuraChanged()
     onTargetAura(a2)
+    hud.requestUpdate()
+    return
+  elseif event == "UNIT_AURA" then
+    hud.requestUpdate()
+    return
   elseif event == "PLAYER_TARGET_CHANGED" then
     wipe(tracked); wipe(pending)
     hud.mirTarget()
+    hud.rangesDirty = true
   elseif event == "PLAYER_DEAD" then
     wipe(buffMemory)
     hud.abc.n, hud.abc.at = 0, nil
@@ -8537,12 +8613,16 @@ f:SetScript("OnEvent", function(self, event, a1, a2, a3, a4)
     currentMode = nil   -- 2.1.15: a consumable gained or used up can add or drop its slot; 0.1.0: a weapon swap
   elseif hud.TALENT_EVENTS[event] then
     hud.readTalents(); currentMode = nil
+  elseif event == "SPELL_UPDATE_COOLDOWN" or event == "UNIT_HEALTH" or event == "UNIT_MAXHEALTH" then
+    hud.requestUpdate()
+    return
   elseif event == "PLAYER_ENTERING_WORLD" or event == "SPELLS_CHANGED" then
     scanSpellbook()
     hud.mirScanBook()
     hud.readTalents()
     currentMode = nil
     regen.last = nil
+    hud.rangesDirty = true
     if event == "PLAYER_ENTERING_WORLD" and not f.conflictChecked then
       f.conflictChecked = true
       local loadedFn = (C_AddOns and C_AddOns.IsAddOnLoaded) or IsAddOnLoaded
@@ -8582,7 +8662,10 @@ C_Timer.NewTicker(0.2, function()
   if hud.idle() then return end
   for _, list in ipairs(hud.rangeLists) do
     for _, s in ipairs(list) do
-      if s.rangeDef and s:IsShown() and (hud.outOfRange(s.rangeDef) or nil) ~= s.rangeRed then update(); return end
+      if s.rangeDef and s:IsShown() then
+        local r = hud.outOfRange(s.rangeDef) and true or nil
+        if r ~= s.rangeNow then s.rangeNow = r; update(); return end
+      end
     end
   end
 end)

@@ -160,6 +160,10 @@ end
 end
 end
 function SpellActivationOverlay_OnEvent(self,event,...)
+-- WildCHUD 0.2.8: when another provider is loaded, skip all SAO event work.
+if SAO.Shutdown and SAO.Shutdown.IsAddonDisabled and SAO.Shutdown:IsAddonDisabled()then
+return
+end
 local dispatcher=SAO.CentralizedEventDispatcher[event]
 if dispatcher then
 for _,func in ipairs(dispatcher)do
