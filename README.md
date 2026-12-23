@@ -1,8 +1,8 @@
 # WildCHUD
 
-> **[Download WildCHUD 0.2.13 - Latest Stable](https://github.com/uncle-bone/CHUD/releases/download/v0.2.13/WildCHUD-0.2.13.zip)** ([release notes](https://github.com/uncle-bone/CHUD/releases/tag/v0.2.13))
+> **[Download WildCHUD 0.2.14 - Latest Stable](https://github.com/uncle-bone/CHUD/releases/download/v0.2.14/WildCHUD-0.2.14.zip)** ([release notes](https://github.com/uncle-bone/CHUD/releases/tag/v0.2.14))
 
-**Latest stable release: WildCHUD 0.2.13 for World of Warcraft Forever (interface 16001).** The package contains one install folder, `WildCHUD`.
+**Latest stable release: WildCHUD 0.2.14 for World of Warcraft Forever (interface 16001).** The package contains one install folder, `WildCHUD`.
 
 WildCHUD is a class HUD addon for WoW Forever, based on CHUD 0.1.15 by LimJahey1337. One movable display follows your spec: health and power bars, your spec's moves, your damage over time on the target, the procs your talents give, a utility row you can switch on, timers that keep running in combat, your class's buff reminders, and SpellActivationOverlay proc alerts built in. Supported classes: Priest, Hunter, Mage, Paladin, Warrior, Rogue, Shaman, Warlock and Druid.
 
@@ -12,11 +12,23 @@ Original CHUD code and art are (c) LimJahey1337, all rights reserved. See `WildC
 
 Install the `WildCHUD` folder from the ZIP into your `Interface/AddOns` folder. Do not install the ZIP file itself.
 
-- [WildCHUD 0.2.13](https://github.com/uncle-bone/CHUD/releases/download/v0.2.13/WildCHUD-0.2.13.zip)
+- [WildCHUD 0.2.14](https://github.com/uncle-bone/CHUD/releases/download/v0.2.14/WildCHUD-0.2.14.zip)
 
 If you used the old name, remove the old `CHUD` or `ClassHUD` folder before you install WildCHUD. Do not run CHUD and WildCHUD together; both include SpellActivationOverlay and can conflict. WildCHUD also includes SpellActivationOverlay, so disable the standalone `SpellActivationOverlay` add-on if it is installed.
 
 Open the menu with `/chud`, `/wildchud`, `/wchud`, or a left click on the new minimap button.
+
+## What's new in 0.2.14
+
+- Lowered per-update work that can cause stutters:
+  - Bag counts for consumable slots are cached and refreshed when bags, gear or spells change. The HUD no longer asks the client for every healthstone and potion ID on each update.
+  - Aura list scans are shared once per unit and filter per frame. The hidden-aura check is also kept for one frame.
+  - The mirror update runs only when a wanted aura changed.
+  - Key and click buttons skip secure attribute and mouse writes when nothing changed.
+  - The idle-fade tick checks QuietHUD twice a second instead of every frame, and reads the target state from the target event.
+  - The mana regen spark draws at 30 frames a second and skips unchanged widget writes.
+  - The cast timer tidy step returns early when there are no timers.
+- No settings change. Live in-game test is still needed.
 
 ## What's new in 0.2.13
 

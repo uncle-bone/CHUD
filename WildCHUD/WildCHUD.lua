@@ -1,4 +1,4 @@
--- WildCHUD 0.2.13. One display that follows your class and your spec.
+-- WildCHUD 0.2.14. One display that follows your class and your spec.
 -- WildCHUD is an edited copy of CHUD 0.1.15. Original code and art: LimJahey1337; see NOTICE.txt.
 -- (c) 2026 LimJahey1337, all rights reserved (see NOTICE.txt).
 -- WildCHUD's core (2026-10-23 [B]): the framework every class HUD shares, cut out of Priest HUD 0.1.1 so that one fix
@@ -56,7 +56,7 @@
 --   (/wchud is short for /chud)
 
 local ADDON, ns = ...
-local VERSION = "0.2.13"
+local VERSION = "0.2.14"
 local _, CLASS = UnitClass("player")
 local C = ns and ns.classes and ns.classes[CLASS]   -- the class's file (Classes\*.lua): what its specs show
 if not C then return end
@@ -1677,8 +1677,22 @@ end
 
 local function scanAuras(unit, filter, name)
   if not C_UnitAuras or not C_UnitAuras.GetUnitAuras then return nil end
-  local ok, list = pcall(C_UnitAuras.GetUnitAuras, unit, filter)
-  if not ok or type(list) ~= "table" then return nil end
+  -- 0.2.14: one aura list per unit and filter per frame. Several slots read the same list in one update.
+  local now = GetTime()
+  local key = unit .. "|" .. filter
+  local cache = hud.scanCache or {}
+  hud.scanCache = cache
+  local e = cache[key]
+  local list
+  if e and e.at == now then
+    list = e.list
+  else
+    local ok
+    ok, list = pcall(C_UnitAuras.GetUnitAuras, unit, filter)
+    if not ok or type(list) ~= "table" then list = nil end
+    cache[key] = { at = now, list = list }
+  end
+  if not list then return nil end
   for _, aura in ipairs(list) do
     if type(aura) == "table" then
       if LOC.en(plain(aura.name)) == name or spellNameOf(aura.spellId) == name then return aura end
@@ -1716,12 +1730,18 @@ end
 local buffMemory = {}   -- name -> { exp =, dur =, count = }
 
 local function aurasHidden()
+  -- 0.2.14: the answer is kept for one frame; one update asks it many times.
+  local now = GetTime()
+  if hud.auraHidAt == now then return hud.auraHidVal end
   local C = C_Secrets
+  local v
   if C and C.ShouldAurasBeSecret then
     local ok, h = pcall(C.ShouldAurasBeSecret)
-    if ok then h = plain(h); if h ~= nil then return h end end
+    if ok then h = plain(h); if h ~= nil then v = h end end
   end
-  return (InCombatLockdown and InCombatLockdown()) and true or false
+  if v == nil then v = (InCombatLockdown and InCombatLockdown()) and true or false end
+  hud.auraHidAt, hud.auraHidVal = now, v
+  return v
 end
 
 local function remember(name, a)
@@ -2038,6 +2058,7 @@ hud.debuffTimer = function(def)
 end
 
 local function tidyCastTimers()
+  if not pendingCast and next(castTimers) == nil then return end
   local now = GetTime()
   if pendingCast and now - pendingCast.t >= 0.5 then pendingCast = nil end
   if plain(UnitIsDead("target")) then
@@ -2143,20 +2164,28 @@ end
 -- client's count for that slot); nothing equipped, nothing shown.
 hud.AMMO_SLOT = INVSLOT_AMMO or 0
 hud.classFile = C   -- the debug file reads the class's switches (totems, imbue, clearcasting) here
+-- 0.2.14: bag counts are cached. The cache is dropped when bags, gear or spells change, so a full redraw
+-- no longer asks the client for every healthstone and potion ID.
+hud.itemCache = {}
+hud.itemGen = 0
 hud.itemInfo = function(def)
+  local c = hud.itemCache[def]
+  local gen = hud.itemGen
+  if c and c.gen == gen then return c.total, c.best end
+  local total, best = 0, nil
   if def.ammo then
     local ok, id = pcall(GetInventoryItemID, "player", hud.AMMO_SLOT)
     local ok2, n = pcall(GetInventoryItemCount, "player", hud.AMMO_SLOT)
     id, n = ok and plain(id) or nil, ok2 and plain(n) or 0
-    if not id then return 0, nil end
-    return n, id
+    if id then total, best = n, id end
+  else
+    for _, id in ipairs(def.ids) do
+      local ok, n = pcall(C_Item.GetItemCount, id)
+      n = ok and plain(n) or 0
+      if n > 0 then total = total + n; best = best or id end
+    end
   end
-  local total, best = 0, nil
-  for _, id in ipairs(def.ids) do
-    local ok, n = pcall(C_Item.GetItemCount, id)
-    n = ok and plain(n) or 0
-    if n > 0 then total = total + n; best = best or id end
-  end
+  hud.itemCache[def] = { gen = gen, total = total, best = best }
   return total, best
 end
 hud.itemCooling = function(id)
@@ -2889,6 +2918,7 @@ hud.mirRebuild = function()
     end
   end
   M.c, M.list, M.byKey, M.built, M.errors, M.dirty = nil, {}, {}, false, nil, false
+  M.applyDirty = true
   hud.mirBuild()
   if M.c then M.dirty = true; hud.mirRefresh() end
 end
@@ -2900,29 +2930,39 @@ hud.mirLive = function(def)
 end
 
 -- Placement, by buildSlots: every mirror off, then each shown slot's mirrors on its slot.
-hud.mirClearWants = function() for _, m in ipairs(hud.mir.list) do m.want = false end end
+hud.mirClearWants = function()
+  local M = hud.mir
+  for _, m in ipairs(M.list) do if m.want then m.want = false; M.applyDirty = true end end
+end
 hud.mirPlace = function(def, s)
+  local M = hud.mir
   for _, m in ipairs(def.mirrors or {}) do
     m.anchor:ClearAllPoints()
     m.anchor:SetAllPoints(s)
     if m.cd and s.size then hud.fitCountdown(m.cd, s.size) end
-    m.want = true
+    if not m.want then m.want = true; M.applyDirty = true end
   end
 end
 -- A heal over time on you counts only while no friendly target is selected.
 hud.mirOwn = function(def, wanted)
-  for _, m in ipairs(def.mirrors or {}) do if m.own then m.off = not wanted end end
+  local M = hud.mir
+  local off = not wanted
+  for _, m in ipairs(def.mirrors or {}) do
+    if m.own and m.off ~= off then m.off = off; M.applyDirty = true end
+  end
 end
--- Switch mirrors on and off: container calls, allowed in combat (measured).
+-- Switch mirrors on and off: container calls, allowed in combat (measured). 0.2.14: only when a want changed.
 hud.mirApply = function()
   local M = hud.mir
   if not M.c then return end
   local on = db.mirrors ~= false
+  if not M.applyDirty and M.on == on then return end
+  M.applyDirty, M.on = false, on
   for _, m in ipairs(M.list) do
     local want = (on and m.want and not m.off and m.n > 0) and true or false
     if want ~= (m.on or false) then
       local c = M.c[m.unit]
-      if pcall(c.SetAuraSlotEnabled, c, m.key, want) then m.on = want end
+      if pcall(c.SetAuraSlotEnabled, c, m.key, want) then m.on = want else M.applyDirty = true end
     end
   end
 end
@@ -2937,7 +2977,7 @@ hud.mirRefresh = function()
     local ids, n, sig = hud.mirIDs(m)
     if sig ~= m.sig then
       local c = M.c[m.unit]
-      if pcall(c.SetAuraSlotCandidateFilters, c, m.key, { includeSpellIDs = ids }) then m.n, m.sig = n, sig end
+      if pcall(c.SetAuraSlotCandidateFilters, c, m.key, { includeSpellIDs = ids }) then m.n, m.sig = n, sig; M.applyDirty = true end
     end
   end
 end
@@ -3431,17 +3471,30 @@ local function drawSpark()
   else
     hideSpark(); stopSparkDrive(); return
   end
-  if not hud.sparkDriving then hud.sparkDriving = true; hud:SetScript("OnUpdate", drawSpark) end
-  spark:ClearAllPoints()
-  spark:SetPoint("CENTER", manaHost, "LEFT", frac * manaHost:GetWidth(), 0)
-  spark:SetHeight(manaHost:GetHeight() * 2)
-  spark:SetVertexColor(r, g, b)
-  spark:Show()
-  sparkCore:ClearAllPoints()
-  sparkCore:SetPoint("CENTER", manaHost, "LEFT", frac * manaHost:GetWidth(), 0)
-  sparkCore:SetHeight(manaHost:GetHeight())
-  sparkCore:SetVertexColor(r, g, b)
-  sparkCore:Show()
+  if not hud.sparkDriving then hud.sparkDriving = true; hud:SetScript("OnUpdate", drawSpark); hud.sparkAt = nil end
+  -- 0.2.14: 30 frames a second is smooth for a spark that crosses the bar in 2-5 s. It skips the
+  -- widget writes and the mana read on the frames between.
+  if hud.sparkAt and now - hud.sparkAt < 0.033 then return end
+  hud.sparkAt = now
+  local S = hud.sparkState or {}
+  hud.sparkState = S
+  local w, h = manaHost:GetWidth(), manaHost:GetHeight()
+  local x = frac * w
+  if S.host ~= manaHost then
+    S.host = manaHost
+    spark:ClearAllPoints(); spark:SetPoint("CENTER", manaHost, "LEFT", x, 0)
+    sparkCore:ClearAllPoints(); sparkCore:SetPoint("CENTER", manaHost, "LEFT", x, 0)
+  else
+    spark:SetPoint("CENTER", manaHost, "LEFT", x, 0)
+    sparkCore:SetPoint("CENTER", manaHost, "LEFT", x, 0)
+  end
+  if S.h2 ~= h * 2 then S.h2 = h * 2; spark:SetHeight(h * 2) end
+  if S.h ~= h then S.h = h; sparkCore:SetHeight(h) end
+  if S.r ~= r or S.g ~= g or S.b ~= b then
+    S.r, S.g, S.b = r, g, b
+    spark:SetVertexColor(r, g, b); sparkCore:SetVertexColor(r, g, b)
+  end
+  spark:Show(); sparkCore:Show()
 end
 
 local function drawGain(host)
@@ -3903,6 +3956,9 @@ hud.keyButton = function(rowKey, i, form)
 end
 hud.setKeyButton = function(b, kind, value)
   if not b then return end
+  -- 0.2.14: skip the secure attribute writes when the button already holds this spell or item.
+  if b._kind == kind and b._value == value then return end
+  b._kind, b._value = kind, value
   if kind == "item" then
     -- Same string form the click buttons need on this client (see hud.armForm).
     b:SetAttribute("type1", "item"); b:SetAttribute("item", "item:" .. tostring(value)); b:SetAttribute("spell", nil)
@@ -3970,7 +4026,7 @@ hud.setClickMouse = function(on)
     for _, s in ipairs(list) do
       if s.clicks then
         for _, c in pairs(s.clicks) do
-          if c.on then c:EnableMouse(on and true or false) end
+          if c.on and c.mouseOn ~= (on and true or false) then c.mouseOn = on and true or false; c:EnableMouse(on and true or false) end
         end
       end
     end
@@ -4341,7 +4397,7 @@ hud.armForm = function(form, rects, idx)
           c.clickDef = r.def
         end
         if not c.on then c.on = true end
-        c:EnableMouse(mouseOn)
+        if c.mouseOn ~= mouseOn then c.mouseOn = mouseOn; c:EnableMouse(mouseOn) end
         if c.vis ~= vis then
           c.vis = vis
           c.armedKey = nil
@@ -4704,7 +4760,7 @@ hud.sideUpdate = function(hasTarget)
     local fixed = InCombatLockdown and InCombatLockdown()
     local now = GetTime()
     hud.sideReading = true
-    for _, m in ipairs(hud.mir.list or {}) do if m.side then m.want = false end end
+    for _, m in ipairs(hud.mir.list or {}) do if m.side and m.want then m.want = false; hud.mir.applyDirty = true end end
     local function activeRead(s, def)
       if def.kind == "stacks" then
         if hud.sideScratch then hud.showSlotKind(hud.sideScratch, def, hasTarget, 1) end
@@ -4753,7 +4809,7 @@ hud.sideUpdate = function(hasTarget)
         if m then
           m.anchor:ClearAllPoints(); m.anchor:SetAllPoints(s)
           if m.cd and s.size then hud.fitCountdown(m.cd, s.size) end
-          m.want = true
+          if not m.want then m.want = true; hud.mir.applyDirty = true end
           s.icon:SetDesaturated(true); s:SetAlpha(0.35); s.cd:Clear(); s.count:SetText("")
         else
           if not activeRead(s, def) then
@@ -5496,9 +5552,15 @@ end
 -- Test stay solid. With the fade on and no QuietHUD: full when awake, gone when idle, the same timing.
 hud.fade = { k = 1, last = 0, moving = false, IN = 0.15 }
 function hud.fade.quiet()
+  -- 0.2.14: the fade tick calls this several times a frame; one look every 0.5 s is enough.
+  local F = hud.fade
+  local now = GetTime()
+  if F.qAt and now - F.qAt < 0.5 then return F.qVal end
   local loaded = C_AddOns and C_AddOns.IsAddOnLoaded or IsAddOnLoaded
-  if not (loaded and loaded("QuietHUD")) then return nil end
-  return type(QuietHUDDB) == "table" and QuietHUDDB or {}
+  local val
+  if loaded and loaded("QuietHUD") then val = type(QuietHUDDB) == "table" and QuietHUDDB or {} end
+  F.qAt, F.qVal = now, val
+  return val
 end
 -- One QuietHUD setting, or its default (QuietHUD 1.4.0's FIELDS) when unreadable.
 function hud.fade.qnum(key, def, lo, hi)
@@ -5524,6 +5586,7 @@ hud.fade.f = CreateFrame("Frame")
 hud.fade.f:RegisterEvent("PLAYER_LOGIN")
 hud.fade.f:RegisterEvent("PLAYER_STARTED_MOVING")
 hud.fade.f:RegisterEvent("PLAYER_STOPPED_MOVING")
+hud.fade.f:RegisterEvent("PLAYER_TARGET_CHANGED")
 local function fadeTick(self, dt)
   if not db then return end
   local F, now = hud.fade, GetTime()
@@ -5535,7 +5598,7 @@ local function fadeTick(self, dt)
     F.f:SetScript("OnUpdate", nil)
     return
   end
-  if hud.inCombat or F.moving or UnitExists("target") then F.last = now end
+  if hud.inCombat or F.moving or F.target then F.last = now end
   local want = (now - F.last < F.qnum("linger", 4, 0, 60)) and 1 or 0
   if F.k ~= want then
     local step = dt / (want > F.k and F.IN or F.qnum("fadeOutSeconds", 0.35, 0.05, 10))
@@ -5549,6 +5612,7 @@ end
 -- while it is off, a 1 s timer checks whether it should start (WildCHUD 0.2.8).
 function hud.fade.refresh()
   local F = hud.fade
+  F.qAt = nil
   F.on = F.wanted()
   F.k, F.last, F.nextCheck = 1, GetTime(), nil
   if db and db.shown and db.idleFade ~= false and F.on then F.f:SetScript("OnUpdate", fadeTick)
@@ -5562,7 +5626,10 @@ end)
 function hud.fade.event(_, event)
   if event == "PLAYER_LOGIN" then
     hud.fade.moving = IsPlayerMoving and IsPlayerMoving() and true or false
+    hud.fade.target = UnitExists("target") and true or false
     hud.fade.refresh()
+  elseif event == "PLAYER_TARGET_CHANGED" then
+    hud.fade.target = UnitExists("target") and true or false
   else
     hud.fade.moving = event == "PLAYER_STARTED_MOVING"
   end
@@ -8487,6 +8554,10 @@ f:SetScript("OnEvent", function(self, event, a1, a2, a3, a4)
     return
   end
   if not db then return end
+  if event == "BAG_UPDATE_DELAYED" or event == "PLAYER_EQUIPMENT_CHANGED" or event == "UNIT_INVENTORY_CHANGED"
+      or event == "SPELLS_CHANGED" or event == "PLAYER_ENTERING_WORLD" then
+    hud.itemGen = (hud.itemGen or 0) + 1
+  end
   if event == "UNIT_POWER_FREQUENT" then
     onManaChanged()
     hud.requestUpdate()
