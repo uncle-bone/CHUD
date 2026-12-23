@@ -20,7 +20,7 @@ Open the menu with `/chud`, `/wildchud`, `/wchud`, or a left click on the new mi
 
 ## What's new in 0.2.13
 
-- Fixed a Lua error in the Shaman HUD when it reads weapon imbues. The HUD crashed with `table index is nil` in `readImbue` because the Shaman slot has no hand name. The cache now uses the key `any` for that case.
+- Fixed a Lua error in the Shaman and Warlock HUDs when they read weapon imbues. The HUD crashed with `table index is nil` in `readImbue` because those imbue slots have no hand name. The cache now uses the key `any` for that case.
 - Live in-game test is still needed.
 
 ## What's new in 0.2.12
