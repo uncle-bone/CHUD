@@ -1,4 +1,4 @@
--- WildCHUD 0.2.12. One display that follows your class and your spec.
+-- WildCHUD 0.2.13. One display that follows your class and your spec.
 -- WildCHUD is an edited copy of CHUD 0.1.15. Original code and art: LimJahey1337; see NOTICE.txt.
 -- (c) 2026 LimJahey1337, all rights reserved (see NOTICE.txt).
 -- WildCHUD's core (2026-10-23 [B]): the framework every class HUD shares, cut out of Priest HUD 0.1.1 so that one fix
@@ -56,7 +56,7 @@
 --   (/wchud is short for /chud)
 
 local ADDON, ns = ...
-local VERSION = "0.2.12"
+local VERSION = "0.2.13"
 local _, CLASS = UnitClass("player")
 local C = ns and ns.classes and ns.classes[CLASS]   -- the class's file (Classes\*.lua): what its specs show
 if not C then return end
@@ -2432,7 +2432,8 @@ end
 hud.imbueCache = {}
 hud.readImbue = function(hand)
   local now = GetTime()
-  local c = hud.imbueCache[hand]
+  local key = hand or "any"   -- nil: Shaman HUD asks for either hand; Lua tables reject a nil key
+  local c = hud.imbueCache[key]
   if c and now - c.at < 0.2 then
     local v = c.v
     if type(v) == "number" then v = math.max(0, v - (now - c.at)) end
@@ -2466,7 +2467,7 @@ hud.readImbue = function(hand)
   if not matched then
     local ok2, hasM, msM, _, _, hasO, msO = pcall(GetWeaponEnchantInfo)
     if not ok2 then
-      hud.imbueCache[hand] = { at = now, v = nil }
+      hud.imbueCache[key] = { at = now, v = nil }
       return nil
     end
     if hand ~= "off" then take(hasM, msM) end
@@ -2476,7 +2477,7 @@ hud.readImbue = function(hand)
   if any then v = left or 0
   elseif unread then v = nil
   else v = false end
-  hud.imbueCache[hand] = { at = now, v = v }
+  hud.imbueCache[key] = { at = now, v = v }
   return v
 end
 -- 0.1.0: a weapon in that hand (16 main, 17 off), by its item class (2, a weapon); nil: it can't be read yet.
