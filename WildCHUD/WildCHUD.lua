@@ -1,4 +1,4 @@
--- WildCHUD 0.2.15. One display that follows your class and your spec.
+-- WildCHUD 0.2.16. One display that follows your class and your spec.
 -- WildCHUD is an edited copy of CHUD 0.1.15. Original code and art: LimJahey1337; see NOTICE.txt.
 -- (c) 2026 LimJahey1337, all rights reserved (see NOTICE.txt).
 -- WildCHUD's core (2026-10-23 [B]): the framework every class HUD shares, cut out of Priest HUD 0.1.1 so that one fix
@@ -42,6 +42,7 @@
 --   /chud edit          edit mode straight away (again, or Done, closes it); not in combat
 --   /chud bind          keybinds: hover a HUD icon and press a key to bind that spot; Delete clears, Escape closes
 --   /chud swing on|off  movable swing timer: main hand, off hand and ranged bars in combat (Edit mode drags it)
+--   /chud stance on|off  movable stance / aura bar: stances, forms, auras and aspects (Edit mode drags it)
 
 --   /chud always on|off   on: the HUD always shows; off: only in combat
 --   /chud idlefade on|off|auto   fade the HUD when idle; auto (default): on while QuietHUD is on,
@@ -76,7 +77,7 @@ elseif addonLoaded("ClassHUD") then _G.WildCHUDSAOExternal = "ClassHUD" end
 -- two HUDs
 if C.standalone and addonLoaded(C.standalone) then _G.WildCHUDSAOExternal = C.standalone; return end
 
-local defaults = { x = 0, y = -140, scale = 1.3, locked = true, shown = true, theme = "wild", gap = 6, mirrors = true, showAlways = true, nametags = true, nameSize = 7, opacity = 1, spec = "auto", overlay = true, side = true, swing = true, comboStyle = "bar", minimap = true }   -- Druid HUD 2.4.6's, less its druid settings; 0.2.0: spec; 0.1.3: overlay (Clearcasting); personal: side (extra bar), comboStyle (combo row look)
+local defaults = { x = 0, y = -140, scale = 1.3, locked = true, shown = true, theme = "wild", gap = 6, mirrors = true, showAlways = true, nametags = true, nameSize = 7, opacity = 1, spec = "auto", overlay = true, side = true, swing = true, stance = true, comboStyle = "bar", minimap = true }   -- Druid HUD 2.4.6's, less its druid settings; 0.2.0: spec; 0.1.3: overlay (Clearcasting); personal: side (extra bar), comboStyle (combo row look)
 -- WildCHUD 0.1.0 (Druid, 2026-10-23 [B]): Druid HUD's own settings for a class file that switches its pieces on: the
 -- Caster HUD pick (healer, balance) in place of the spec (C.forms), the floating combo points (C.pips)
 if C.forms then defaults.spec, defaults.healer, defaults.balance = nil, "auto", "auto" end
@@ -1322,6 +1323,7 @@ local function applyTheme(name)
       if theme.barGloss then b.gloss:SetTexture(theme.barGloss); b.gloss:Show() else b.gloss:Hide() end
     end
   end
+  if hud.stance and hud.stance.skin then hud.stance.skin(theme) end   -- WildCHUD 0.2.16: the stance / aura bar follows the theme
   paintBar(manaBar, 0)
   paintBar(hpBar, "health")
   if theme.comboTrim then
@@ -5216,6 +5218,364 @@ hud.swing.setup = function()
 end
 hud.swing.setup()
 
+---------------------------------------------------------------------------------------------
+-- Stance / aura bar (WildCHUD 0.2.16): a movable row of clickable icons for the forms the
+-- game lists in its stance bar (Warrior stances, Druid forms, Paladin auras, and any other
+-- class with shapeshift forms), plus buff auras the stance bar leaves out (Hunter aspects,
+-- and Paladin auras if the client keeps them out of the stance bar). The active icon gets a
+-- gold ring; forms that can't be used now are grey. Icons cast their spell through secure
+-- buttons on UIParent (armed out of combat, as the HUD's click buttons are). The frame is a
+-- child of the HUD container; Edit mode drags its blue box; its offset from the HUD's top
+-- centre is saved in db.stanceRX / db.stanceRY.
+---------------------------------------------------------------------------------------------
+hud.stance = {}
+hud.stance.setup = function()
+  local S = hud.stance
+  S.SIZE, S.GAP = 36, 4
+  S.AURAS = {
+    HUNTER = { "Aspect of the Hawk", "Aspect of the Monkey", "Aspect of the Cheetah",
+      "Aspect of the Pack", "Aspect of the Beast", "Aspect of the Wild" },
+    PALADIN = { "Devotion Aura", "Retribution Aura", "Concentration Aura",
+      "Shadow Resistance Aura", "Frost Resistance Aura", "Fire Resistance Aura" },
+  }
+  S.CLASSES = { WARRIOR = true, DRUID = true, PALADIN = true }
+  S.bg = { 0, 0, 0, 0.65 }
+  S.ring = { 0.35, 0.35, 0.4, 1 }
+  S.active = { 1, 0.82, 0.25, 1 }
+
+  local f = CreateFrame("Frame", "WildCHUDStanceBar", hud)
+  S.frame = f
+  f:SetSize(S.SIZE, S.SIZE)
+  f:Hide()
+  S.rows, S.buttons = {}, {}
+
+  local function newButton()
+    local b = CreateFrame("Frame", nil, f)
+    b:SetSize(S.SIZE, S.SIZE)
+    b.bg = b:CreateTexture(nil, "BACKGROUND")
+    b.bg:SetAllPoints()
+    b.icon = b:CreateTexture(nil, "ARTWORK")
+    b.icon:SetPoint("TOPLEFT", 2, -2)
+    b.icon:SetPoint("BOTTOMRIGHT", -2, 2)
+    b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    b.edges = {}
+    for i = 1, 4 do b.edges[i] = b:CreateTexture(nil, "OVERLAY") end
+    b.edges[1]:SetPoint("TOPLEFT"); b.edges[1]:SetPoint("TOPRIGHT"); b.edges[1]:SetHeight(1)
+    b.edges[2]:SetPoint("BOTTOMLEFT"); b.edges[2]:SetPoint("BOTTOMRIGHT"); b.edges[2]:SetHeight(1)
+    b.edges[3]:SetPoint("TOPLEFT"); b.edges[3]:SetPoint("BOTTOMLEFT"); b.edges[3]:SetWidth(1)
+    b.edges[4]:SetPoint("TOPRIGHT"); b.edges[4]:SetPoint("BOTTOMRIGHT"); b.edges[4]:SetWidth(1)
+    b.cd = CreateFrame("Cooldown", nil, b, "CooldownFrameTemplate")
+    b.cd:SetAllPoints(b.icon)
+    b.cd:SetDrawEdge(false)
+    pcall(b.cd.SetDrawSwipe, b.cd, true)
+    pcall(b.cd.SetSwipeColor, b.cd, 0, 0, 0, 0.7)
+    b.cd:Clear()
+    return b
+  end
+
+  local function paint(b, row)
+    local c = row.active and S.active or S.ring
+    for i = 1, 4 do b.edges[i]:SetColorTexture(c[1], c[2], c[3], 1) end
+    b.bg:SetColorTexture(S.bg[1], S.bg[2], S.bg[3], S.bg[4] or 0.65)
+    local dim = row.castable == false and not row.active
+    if dim then b.icon:SetVertexColor(0.4, 0.4, 0.4) else b.icon:SetVertexColor(1, 1, 1) end
+    b.icon:SetAlpha(row.active and 1 or (dim and 0.85 or 0.92))
+  end
+
+  local function hideMover()
+    local m = S.mover
+    if m then m:Hide(); if m.hide then m.hide:Hide() end end
+  end
+
+  local function editFit()
+    local m = S.mover
+    if not m then
+      m = CreateFrame("Frame", nil, f)
+      m:SetFrameLevel((hud:GetFrameLevel() or 0) + 42)
+      m.fill = m:CreateTexture(nil, "BACKGROUND"); m.fill:SetAllPoints()
+      m.edges = {}
+      for i = 1, 4 do m.edges[i] = m:CreateTexture(nil, "BORDER") end
+      m.edges[1]:SetPoint("TOPLEFT"); m.edges[1]:SetPoint("TOPRIGHT"); m.edges[1]:SetHeight(1)
+      m.edges[2]:SetPoint("BOTTOMLEFT"); m.edges[2]:SetPoint("BOTTOMRIGHT"); m.edges[2]:SetHeight(1)
+      m.edges[3]:SetPoint("TOPLEFT"); m.edges[3]:SetPoint("BOTTOMLEFT"); m.edges[3]:SetWidth(1)
+      m.edges[4]:SetPoint("TOPRIGHT"); m.edges[4]:SetPoint("BOTTOMRIGHT"); m.edges[4]:SetWidth(1)
+      m.name = m:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+      LOC.fix(m.name, "Stance / aura bar")
+      m.name:SetJustifyH("CENTER")
+      function m.paint(held)
+        local r, g, b = 0.25, 0.6, 1
+        if held then r, g, b = 1, 0.82, 0 end
+        m.fill:SetColorTexture(r, g, b, 0.28)
+        m.name:SetTextColor(r, g, b)
+        for i = 1, 4 do m.edges[i]:SetColorTexture(r, g, b, 1) end
+      end
+      m.paint(false)
+      m:EnableMouse(true)
+      m:SetScript("OnMouseDown", function(self, btn)
+        if btn ~= "LeftButton" or not (hud.edit and hud.edit.on) then return end
+        local x, y = GetCursorPosition()
+        self.from = { x, y, S.rx or 0, S.ry or 0 }
+        self.paint(true)
+        self:SetScript("OnUpdate", function()
+          local fr = self.from
+          if not fr then return end
+          local cx, cy = GetCursorPosition()
+          local sc = f:GetEffectiveScale() or 1
+          db.stanceRX = hud.edit.snap(fr[3] + (cx - fr[1]) / sc)
+          db.stanceRY = hud.edit.snap(fr[4] + (cy - fr[2]) / sc)
+          S.update()
+        end)
+      end)
+      m:SetScript("OnMouseUp", function(self)
+        if not self.from then return end
+        self:SetScript("OnUpdate", nil)
+        self.from = nil
+        self.paint(false)
+        S.update()
+      end)
+      m.hide = CreateFrame("CheckButton", nil, f, "UICheckButtonTemplate")
+      m.hide:SetSize(22, 22)
+      m.hide:SetFrameLevel((hud:GetFrameLevel() or 0) + 43)
+      m.hide.label = m.hide:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+      m.hide.label:SetPoint("LEFT", m.hide, "RIGHT", 0, 1)
+      LOC.fix(m.hide.label, "Hide")
+      m.hide:SetScript("OnClick", function(self)
+        db.stance = not (self:GetChecked() and true or false)
+        S.update()
+        if hud.edit and hud.edit.fit then hud.edit.fit() end
+        if hud.refreshMenuNow then hud.refreshMenuNow() end
+      end)
+      S.mover = m
+    end
+    m:ClearAllPoints()
+    m:SetPoint("TOPLEFT", f, "TOPLEFT", -6, 6)
+    m:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 6, -6)
+    m.name:ClearAllPoints()
+    m.name:SetPoint("BOTTOM", f, "TOP", 0, 4)
+    m.hide:ClearAllPoints()
+    m.hide:SetPoint("BOTTOMLEFT", f, "TOPRIGHT", 4, -4)
+    m.hide:SetChecked(db and db.stance == false)
+    m:Show(); m.hide:Show()
+  end
+
+  local function iconOf(name, spellID, given)
+    local tex, getter = nil, C_Spell and C_Spell.GetSpellTexture
+    if getter and spellID then local ok, t = pcall(getter, plain(spellID)); if ok then tex = plain(t) end end
+    if not tex and getter then local ok, t = pcall(getter, LOC.loc(name)); if ok then tex = plain(t) end end
+    if not tex and getter and LOC.ID and LOC.ID[name] then local ok, t = pcall(getter, LOC.ID[name]); if ok then tex = plain(t) end end
+    if not tex and given then tex = plain(given) end
+    if tex == 134400 or (type(tex) == "string" and tex:lower():find("questionmark")) then tex = nil end
+    return tex or hud.iconFile[name] or 134400
+  end
+
+  local function newClick()
+    local c = CreateFrame("Button", nil, UIParent, "SecureActionButtonTemplate")
+    c:SetFrameStrata("MEDIUM")
+    c:SetFrameLevel((hud:GetFrameLevel() or 1) + 10)
+    c:RegisterForClicks("AnyDown")
+    c:EnableMouse(true)
+    c:SetScript("OnEnter", function(self)
+      local row = self.row
+      if not row then return end
+      GameTooltip:SetOwner(self, "ANCHOR_TOP")
+      GameTooltip:SetText(row.cast or LOC.spell(row.name) or row.name, 1, 1, 1)
+      GameTooltip:Show()
+    end)
+    c:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    return c
+  end
+  local function setVis(c, vis)
+    if c.vis == vis then return end
+    c.vis = vis
+    if type(RegisterStateDriver) == "function" then pcall(RegisterStateDriver, c, "visibility", vis)
+    elseif vis == "show" then c:Show() else c:Hide() end
+  end
+  local function park(c)
+    if not c then return end
+    c.row = nil
+    c:SetAttribute("type1", nil)
+    c:SetAttribute("spell", nil)
+    c:SetAttribute("item", nil)
+    c:SetAttribute("unit", nil)
+    setVis(c, "hide")
+  end
+
+  S.supported = function()
+    if S.CLASSES[CLASS] or S.AURAS[CLASS] then return true end
+    if InCombatLockdown and InCombatLockdown() then return #(S.rows or {}) > 0 end
+    local num
+    pcall(function() num = plain(GetNumShapeshiftForms and GetNumShapeshiftForms()) end)
+    return type(num) == "number" and num > 0
+  end
+
+  local function armClicks()
+    if InCombatLockdown and InCombatLockdown() then return end
+    local edit = hud.edit and hud.edit.on
+    local show = db and db.shown ~= false and db.stance ~= false and S.frame and S.frame:IsShown() and not edit
+    for i, row in ipairs(S.rows or {}) do
+      local b = row.button
+      local c = b and b.click
+      if show and row.cast then
+        if not c then c = newClick(); b.click = c end
+        c.row = row
+        if c.lastCast ~= row.cast then
+          c.lastCast = row.cast
+          c:SetAttribute("type1", "spell")
+          c:SetAttribute("spell", row.cast)
+          c:SetAttribute("item", nil)
+          c:SetAttribute("unit", nil)
+        end
+        local left, bottom = b:GetLeft(), b:GetBottom()
+        if left and bottom then
+          local k = (b:GetEffectiveScale() or 1) / (UIParent:GetEffectiveScale() or 1)
+          local x = math.floor(left * k + 0.5)
+          local y = math.floor(bottom * k + 0.5)
+          local w = math.floor((b:GetWidth() or S.SIZE) * k + 0.5)
+          local h = math.floor((b:GetHeight() or S.SIZE) * k + 0.5)
+          local key = tostring(x) .. "," .. tostring(y) .. "," .. w .. "," .. h
+          if c.posKey ~= key then
+            c.posKey = key
+            c:ClearAllPoints()
+            c:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", x, y)
+            c:SetSize(w, h)
+          end
+          setVis(c, "show")
+        end
+      elseif c then
+        if c.vis ~= "hide" or c.row then park(c); c.posKey = nil; c.lastCast = nil end
+      end
+    end
+  end
+  S.arm = armClicks
+
+  S.update = function()
+    if not db then return end
+    local edit = hud.edit and hud.edit.on
+    local play = db.stance ~= false and db.shown ~= false
+    S.rx = type(db.stanceRX) == "number" and db.stanceRX or nil
+    S.ry = type(db.stanceRY) == "number" and db.stanceRY or nil
+    local rows = S.rows or {}
+    if #rows == 0 or (not play and not edit) then
+      f:Hide(); hideMover(); S.shown = false
+      S.arm()
+      return
+    end
+    for i, row in ipairs(rows) do
+      local b = row.button
+      if row.kind == "form" then
+        local ok, _, active, castable = pcall(GetShapeshiftFormInfo, row.i)
+        if ok then
+          local a, c = plain(active), plain(castable)
+          if a ~= nil then row.active = a and true or false end
+          if c ~= nil then row.castable = c and true or false end
+        end
+        if b and b.cd then
+          local okc, start, dur, en = pcall(GetShapeshiftFormCooldown, row.i)
+          start, dur, en = plain(start), plain(dur), plain(en)
+          if okc and type(start) == "number" and type(dur) == "number" and dur > 0 and en ~= false then
+            b.cd:SetCooldown(start, dur)
+          else
+            b.cd:Clear()
+          end
+        end
+      else
+        row.active = findAura("player", "HELPFUL", row.name) ~= nil
+      end
+      if b then paint(b, row) end
+    end
+    local n = #rows
+    local h = S.SIZE
+    local rx, ry = S.rx, S.ry
+    if type(rx) ~= "number" then rx = 0; S.rx = rx end
+    if type(ry) ~= "number" then ry = -((hud:GetHeight() or 182) + 8 + 40 + 8 + h / 2); S.ry = ry end
+    S.w = n * S.SIZE + math.max(0, n - 1) * S.GAP
+    S.h = h
+    if S.w ~= f:GetWidth() or S.h ~= f:GetHeight() then f:SetSize(S.w, S.h) end
+    f:ClearAllPoints()
+    f:SetPoint("CENTER", hud, "TOP", rx, ry)
+    f:Show()
+    S.shown = true
+    if edit then
+      editFit()
+      local sig = tostring(rx) .. ":" .. tostring(ry) .. ":" .. tostring(S.w) .. ":" .. tostring(S.h)
+      if sig ~= S.boxSig then S.boxSig = sig; if hud.edit and hud.edit.fit then hud.edit.fit() end end
+    else
+      hideMover()
+      S.boxSig = nil
+    end
+    S.arm()
+  end
+  hud.stanceUpdate = S.update
+
+  S.refresh = function()
+    if not S.frame then return end
+    if not (InCombatLockdown and InCombatLockdown()) then
+      local rows, seen = {}, {}
+      local num
+      pcall(function() num = plain(GetNumShapeshiftForms and GetNumShapeshiftForms()) end)
+      for i = 1, num or 0 do
+        local ok, tex, active, castable, spellID = pcall(GetShapeshiftFormInfo, i)
+        if ok and (tex or spellID) then
+          spellID = plain(spellID)
+          local name = spellID and spellNameOf(spellID)
+          local cast
+          if spellID and C_Spell and C_Spell.GetSpellName then pcall(function() cast = plain(C_Spell.GetSpellName(spellID)) end) end
+          if not name then name = LOC.en(cast) end
+          if name and not cast then cast = LOC.loc(name) end
+          if name and not seen[name] then
+            seen[name] = true
+            rows[#rows + 1] = { kind = "form", i = i, name = name, cast = cast,
+              icon = iconOf(name, spellID, tex), active = plain(active) and true or false,
+              castable = plain(castable) ~= false }
+          end
+        end
+      end
+      local list = S.AURAS[CLASS]
+      if list then
+        local hasBook = next(known) ~= nil
+        for _, name in ipairs(list) do
+          if not seen[name] and (not hasBook or known[name]) and spellExists(name) then
+            seen[name] = true
+            rows[#rows + 1] = { kind = "aura", name = name, cast = LOC.loc(name),
+              icon = iconOf(name, LOC.ID and LOC.ID[name]), active = false, castable = true }
+          end
+        end
+      end
+      for i, row in ipairs(rows) do
+        local b = S.buttons[i]
+        if not b then b = newButton(); S.buttons[i] = b end
+        b:ClearAllPoints()
+        b:SetPoint("TOPLEFT", f, "TOPLEFT", (i - 1) * (S.SIZE + S.GAP), 0)
+        b.icon:SetTexture(row.icon or 134400)
+        b.cd:Clear()
+        b:Show()
+        row.button = b
+      end
+      for i = #rows + 1, #S.buttons do
+        local b = S.buttons[i]
+        b:Hide()
+        if b.click then park(b.click); b.click.posKey = nil; b.click.lastCast = nil end
+      end
+      S.rows = rows
+    end
+    if S.update then S.update() end
+  end
+  hud.stanceRefresh = S.refresh
+
+  S.skin = function(t)
+    if type(t) ~= "table" then return end
+    local bb = t.barBack
+    if bb then S.bg = { bb[1], bb[2], bb[3], math.max(bb[4] or 0.6, 0.75) } end
+    local rc = t.rimColor
+    if rc then S.ring = { rc[1], rc[2], rc[3], 1 } end
+    local gc = t.glowColor
+    if gc then S.active = { gc[1], gc[2], gc[3], 1 } else S.active = { 1, 0.82, 0.25, 1 } end
+    for i, b in ipairs(S.buttons or {}) do if S.rows and S.rows[i] then paint(b, S.rows[i]) end end
+  end
+  S.update()
+end
+hud.stance.setup()
+
 local function update()
   if not db or not db.shown then
     if hud.hideAllClicks then hud.hideAllClicks() end
@@ -5373,6 +5733,7 @@ local function update()
   hud.cc.update(mode)   -- 0.1.3: Clearcasting's brackets
   if hud.sideUpdate then hud.sideUpdate(hasTarget) end   -- personal: extra bar for procs and passive target debuffs
   if hud.swingUpdate then hud.swingUpdate() end   -- WildCHUD 0.2.15: the movable swing timer
+  if hud.stanceUpdate then hud.stanceUpdate() end   -- WildCHUD 0.2.16: the movable stance / aura bar
 
   -- 2.4.0: the low-mana warning is gone. Forever hides mana from add-ons in combat, so it could only
   -- fire out of combat, under a mana bar already showing the percentage. His: "setting a command for
@@ -6392,6 +6753,13 @@ function E.box()
     r = math.max(r, hud.swing.rx + sw / 2 + 6)
     top = math.max(top, hud.swing.ry + sh / 2 + 6)
     b = math.min(b, hud.swing.ry - sh / 2 - 6)
+  end
+  if hud.stance and hud.stance.frame and hud.stance.frame:IsShown() and type(hud.stance.rx) == "number" and type(hud.stance.ry) == "number" then
+    local sw, sh = hud.stance.w or 36, hud.stance.h or 36
+    l = math.min(l, hud.stance.rx - sw / 2 - 6)
+    r = math.max(r, hud.stance.rx + sw / 2 + 6)
+    top = math.max(top, hud.stance.ry + sh / 2 + 6)
+    b = math.min(b, hud.stance.ry - sh / 2 - 6)
   end
   return l, r, top, b
 end
@@ -8168,6 +8536,9 @@ local function buildMenu()
   -- Personal addition: the extra proc and passive-debuff bar (the same /chud side)
   m.side = check("Proc and debuff bar", function(v) quietly("side " .. (v and "on" or "off")) end)
   m.swing = check("Swing timer", function(v) quietly("swing " .. (v and "on" or "off")) end)   -- WildCHUD 0.2.15
+  if hud.stance and hud.stance.supported and hud.stance.supported() then   -- WildCHUD 0.2.16
+    m.stance = check("Stance / aura bar", function(v) quietly("stance " .. (v and "on" or "off")) end)
+  end
   m.minimap = check("Show minimap button", function(v) quietly("minimap " .. (v and "on" or "off")) end)
   -- 0.1.3: Druid HUD's box (the same /chud overlay): the brackets, or Plain's icon
   if C.clearcasting and not C.forms then m.overlay = check("Track Clearcasting procs", function(v) quietly("overlay " .. (v and "on" or "off")) end) end
@@ -8395,6 +8766,7 @@ refreshMenu = function()
   if menu.util then menu.util:SetChecked(hud.utilAll()) end
   if menu.side then menu.side:SetChecked(db.side ~= false) end
   if menu.swing then menu.swing:SetChecked(db.swing ~= false) end
+  if menu.stance then menu.stance:SetChecked(db.stance ~= false) end
   if menu.minimap then menu.minimap:SetChecked(db.minimap ~= false) end
   if menu.overlay then menu.overlay:SetChecked(db.overlay and true or false) end
   if menu.pips then menu.pips:SetChecked(db.pips ~= false) end   -- Druid HUD 2.4.6
@@ -8451,6 +8823,7 @@ function LOC.apply(code)
   LOC.setLang(db.lang)
   LOC.retext()
   currentMode = nil; update()
+  if hud.stanceRefresh then hud.stanceRefresh() end
   for _, s in ipairs(allSlots) do hud.fitLabel(s) end
   if E.on and E.form then E.show(E.form) end
   refreshMenu()
@@ -8716,12 +9089,21 @@ SlashCmdList["WILDCHUD"] = function(msg)
     db.swing = not (db.swing ~= false)
     if hud.swingUpdate then hud.swingUpdate() end
     say(T(db.swing and "swing timer on." or "swing timer off."))
+  elseif cmd == "stance" and (arg == "on" or arg == "off") then
+    db.stance = arg == "on"
+    if hud.stanceUpdate then hud.stanceUpdate() end
+    say(T(arg == "on" and "stance and aura bar on." or "stance and aura bar off."))
+  elseif cmd == "stance" then
+    db.stance = not (db.stance ~= false)
+    if hud.stanceUpdate then hud.stanceUpdate() end
+    say(T(db.stance and "stance and aura bar on." or "stance and aura bar off."))
   elseif cmd == "minimap" and (arg == "on" or arg == "off") then
     db.minimap = arg == "on"
     if hud.minimapUpdate then hud.minimapUpdate() end
     say(T(arg == "on" and "minimap button on." or "minimap button off."))
   elseif cmd == "hide" then
     db.shown = false; hud:Hide()
+    if hud.stanceUpdate then hud.stanceUpdate() end
     if hud.fade and hud.fade.refresh then hud.fade.refresh() end
     say(T("hidden. /chud show brings it back."))
   elseif cmd == "health" and (arg == "on" or arg == "off") then
@@ -8846,6 +9228,8 @@ pcall(f.RegisterEvent, f, "BAG_UPDATE_DELAYED")   -- 2.1.15: consumables
 for ev in pairs(hud.TALENT_EVENTS) do pcall(f.RegisterEvent, f, ev) end
 if not C.NO_FORM_EVENT then   -- Shaman HUD 0.1.0: none (its rows never follow Ghost Wolf)
   f:RegisterEvent("UPDATE_SHAPESHIFT_FORM")   -- 0.2.0: the rows stay; a stance changes which moves can be used
+else
+  pcall(f.RegisterEvent, f, "UPDATE_SHAPESHIFT_FORM")   -- WildCHUD 0.2.16: the stance / aura bar still follows a form change
 end
 f:RegisterEvent("PLAYER_TARGET_CHANGED")
 f:RegisterEvent("PLAYER_REGEN_ENABLED")
@@ -8867,6 +9251,8 @@ f:RegisterUnitEvent("UNIT_SPELLCAST_SENT", "player")
 pcall(f.RegisterEvent, f, "PLAYER_SWING")   -- WildCHUD 0.2.15: swing timer
 pcall(f.RegisterEvent, f, "WEAPON_SLOT_CHANGED")
 pcall(f.RegisterUnitEvent, f, "UNIT_ATTACK_SPEED", "player")
+pcall(f.RegisterEvent, f, "UPDATE_SHAPESHIFT_FORMS")   -- WildCHUD 0.2.16: stance / aura bar list
+pcall(f.RegisterEvent, f, "UPDATE_SHAPESHIFT_COOLDOWN")
 f:SetScript("OnEvent", function(self, event, a1, a2, a3, a4)
   if event == "ADDON_LOADED" then
     if a1 ~= ADDON then return end
@@ -8930,12 +9316,24 @@ f:SetScript("OnEvent", function(self, event, a1, a2, a3, a4)
     if hud.minimapUpdate then hud.minimapUpdate() end   -- WildCHUD 0.2.6
     if not db.shown then hud:Hide() end
     if hud.swingRefresh then hud.swingRefresh() end
+    if hud.stanceRefresh then hud.stanceRefresh() end
+    C_Timer.After(0, function() if hud.stance and hud.stance.arm then hud.stance.arm() end end)
     return
   end
   if not db then return end
   if event == "BAG_UPDATE_DELAYED" or event == "PLAYER_EQUIPMENT_CHANGED" or event == "UNIT_INVENTORY_CHANGED"
       or event == "SPELLS_CHANGED" or event == "PLAYER_ENTERING_WORLD" then
     hud.itemGen = (hud.itemGen or 0) + 1
+  end
+  if event == "UPDATE_SHAPESHIFT_FORMS" then
+    if hud.stanceRefresh then hud.stanceRefresh() end
+    return
+  elseif event == "UPDATE_SHAPESHIFT_COOLDOWN" then
+    if hud.stanceUpdate then hud.stanceUpdate() end
+    return
+  elseif event == "UPDATE_SHAPESHIFT_FORM" then
+    if hud.stanceUpdate then hud.stanceUpdate() end
+    if C.NO_FORM_EVENT then return end
   end
   if event == "PLAYER_SWING" then
     if hud.swingOnEvent then hud.swingOnEvent(a1, a2) end
@@ -9002,6 +9400,7 @@ f:SetScript("OnEvent", function(self, event, a1, a2, a3, a4)
     hud.mirScanBook()
     hud.readTalents()
     if hud.swingRefresh then hud.swingRefresh() end
+    if hud.stanceRefresh then hud.stanceRefresh() end
     currentMode = nil
     regen.last = nil
     hud.rangesDirty = true
