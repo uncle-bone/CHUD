@@ -1,4 +1,4 @@
--- WildCHUD 0.2.17. One display that follows your class and your spec.
+-- WildCHUD 0.2.19. One display that follows your class and your spec.
 -- WildCHUD is an edited copy of CHUD 0.1.15. Original code and art: LimJahey1337; see NOTICE.txt.
 -- (c) 2026 LimJahey1337, all rights reserved (see NOTICE.txt).
 -- WildCHUD's core (2026-10-23 [B]): the framework every class HUD shares, cut out of Priest HUD 0.1.1 so that one fix
@@ -58,7 +58,7 @@
 --   (/wchud is short for /chud)
 
 local ADDON, ns = ...
-local VERSION = "0.2.18"
+local VERSION = "0.2.19"
 local _, CLASS = UnitClass("player")
 local C = ns and ns.classes and ns.classes[CLASS]   -- the class's file (Classes\*.lua): what its specs show
 if not C then return end
@@ -4724,7 +4724,7 @@ hud.sideEditFit = function()
     m.hide.label = m.hide:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     m.hide.label:SetPoint("LEFT", m.hide, "RIGHT", 24, 1)
     LOC.fix(m.hide.label, "Hide")
-    E.gripButton(m, m):SetPoint("LEFT", m.hide, "RIGHT", 2, 0)
+    hud.edit.gripButton(m, m):SetPoint("LEFT", m.hide, "RIGHT", 2, 0)
     m.hide:SetScript("OnClick", function(self)
       db.side = not (self:GetChecked() and true or false)
       update()
@@ -4898,7 +4898,7 @@ end
 hud.swing = {}
 hud.swing.setup = function()
   local S = hud.swing
-  S.W, S.H, S.GAP, S.GRACE, S.SAMPLE = 300, 12, 2, 0.25, "1.2"
+  S.W, S.H, S.GAP, S.GRACE, S.SAMPLE = 300, 11, 2, 0.25, "1.2"
   S.types = (Enum and Enum.PlayerSwingType) or { MainHand = 0, OffHand = 1, Ranged = 2 }
   local order = { S.types.MainHand or 0, S.types.OffHand or 1, S.types.Ranged or 2 }
   S.order = order
@@ -4945,10 +4945,10 @@ hud.swing.setup = function()
     b.frame = b:CreateTexture(nil, "OVERLAY", nil, -7)
     b.frame:SetPoint("TOPLEFT", -2, 2); b.frame:SetPoint("BOTTOMRIGHT", 2, -2)
     b.frame:Hide()
-    b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    b.text = b:CreateFontString(nil, "OVERLAY", _G.SystemFont_Tiny or "GameFontHighlightSmall")
     b.text:SetPoint("RIGHT", b, "RIGHT", -4, 0)
     b.text:SetText("")
-    b.tag = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    b.tag = b:CreateFontString(nil, "OVERLAY", _G.SystemFont_Tiny or "GameFontHighlightSmall")
     b.tag:SetPoint("LEFT", b, "LEFT", 4, 0)
     b.tag:SetText(def.label)
     b.tag:SetTextColor(1, 1, 1, 0.85)
@@ -5034,9 +5034,10 @@ hud.swing.setup = function()
     local rx, ry = S.rx, S.ry
     if type(rx) ~= "number" then rx = 0 end
     if type(ry) ~= "number" then ry = -((hud:GetHeight() or 182) + 8 + h / 2) end
-    S.w, S.h = S.W, h
+    local fw = hud.barsW or S.W
+    S.w, S.h = fw, h
     S.rx, S.ry = rx, ry
-    f:SetSize(S.W, h)
+    f:SetSize(fw, h)
     f:ClearAllPoints()
     f:SetPoint("CENTER", hud, "TOP", rx, ry)
   end
@@ -5076,7 +5077,7 @@ hud.swing.setup = function()
           local cx, cy = GetCursorPosition()
           local sc = f:GetEffectiveScale() or 1
           local rx, ry = fr[3] + (cx - fr[1]) / sc, fr[4] + (cy - fr[2]) / sc
-          if hud.edit and hud.edit.align then rx, ry = hud.edit.align(rx, ry, S.W, f:GetHeight(), f) end
+          if hud.edit and hud.edit.align then rx, ry = hud.edit.align(rx, ry, f:GetWidth(), f:GetHeight(), f) end
           db.swingRX, db.swingRY = math.floor(rx + 0.5), math.floor(ry + 0.5)
           S.update()
         end)
@@ -5094,7 +5095,7 @@ hud.swing.setup = function()
       m.hide.label = m.hide:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
       m.hide.label:SetPoint("LEFT", m.hide, "RIGHT", 24, 1)
       LOC.fix(m.hide.label, "Hide")
-      E.gripButton(m, m):SetPoint("LEFT", m.hide, "RIGHT", 2, 0)
+      hud.edit.gripButton(m, m):SetPoint("LEFT", m.hide, "RIGHT", 2, 0)
       m.hide:SetScript("OnClick", function(self)
         db.swing = not (self:GetChecked() and true or false)
         S.update()
@@ -5353,7 +5354,7 @@ hud.stance.setup = function()
       m.hide.label = m.hide:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
       m.hide.label:SetPoint("LEFT", m.hide, "RIGHT", 24, 1)
       LOC.fix(m.hide.label, "Hide")
-      E.gripButton(m, m):SetPoint("LEFT", m.hide, "RIGHT", 2, 0)
+      hud.edit.gripButton(m, m):SetPoint("LEFT", m.hide, "RIGHT", 2, 0)
       m.hide:SetScript("OnClick", function(self)
         db.stance = not (self:GetChecked() and true or false)
         S.update()
@@ -5502,7 +5503,16 @@ hud.stance.setup = function()
     local h = S.SIZE
     local rx, ry = S.rx, S.ry
     if type(rx) ~= "number" then rx = 0; S.rx = rx end
-    if type(ry) ~= "number" then ry = -((hud:GetHeight() or 182) + 8 + 40 + 8 + h / 2); S.ry = ry end
+    if type(ry) ~= "number" then
+      -- WildCHUD 0.2.19: sit under the swing timer, or under the HUD, inside the green box
+      local sw = hud.swing
+      local base = -(hud:GetHeight() or 182) - 8
+      if sw and db.swing ~= false and sw.frame and sw.frame:IsShown() then
+        local sry = type(sw.ry) == "number" and sw.ry or (base - (sw.h or 11) / 2)
+        base = sry - (sw.h or 11) / 2
+      end
+      ry = base - 8 - h / 2; S.ry = ry
+    end
     S.w = n * S.SIZE + math.max(0, n - 1) * S.GAP
     S.h = h
     if S.w ~= f:GetWidth() or S.h ~= f:GetHeight() then f:SetSize(S.w, S.h) end
@@ -5600,7 +5610,7 @@ hud.stance.setup()
 hud.castBar = {}
 hud.castBar.setup = function()
   local S = hud.castBar
-  S.W, S.H = 300, 18
+  S.W, S.H = 300, 14
   S.bg = { 0, 0, 0, 0.65 }
   S.rim = { 0.42, 0.42, 0.45, 1 }
   S.edge = { 0, 0, 0, 0.95 }
@@ -5621,9 +5631,9 @@ hud.castBar.setup = function()
   f.fill:SetPoint("TOPLEFT", 0, 0); f.fill:SetPoint("BOTTOMRIGHT", 0, 0)
   f.fill:SetMinMaxValues(0, 1); f.fill:SetValue(0)
   f.fill:SetStatusBarTexture(S.fillTex)
-  f.text = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  f.text = f:CreateFontString(nil, "OVERLAY", _G.SystemFont_Tiny or "GameFontHighlightSmall")
   f.text:SetPoint("LEFT", 5, 0); f.text:SetText("")
-  f.time = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  f.time = f:CreateFontString(nil, "OVERLAY", _G.SystemFont_Tiny or "GameFontHighlightSmall")
   f.time:SetPoint("RIGHT", -5, 0); f.time:SetText("")
 
   local function tick()
@@ -5689,7 +5699,7 @@ hud.castBar.setup = function()
           local cx, cy = GetCursorPosition()
           local sc = f:GetEffectiveScale() or 1
           local rx, ry = fr[3] + (cx - fr[1]) / sc, fr[4] + (cy - fr[2]) / sc
-          if hud.edit and hud.edit.align then rx, ry = hud.edit.align(rx, ry, S.W, S.H, f) end
+          if hud.edit and hud.edit.align then rx, ry = hud.edit.align(rx, ry, f:GetWidth(), f:GetHeight(), f) end
           db.castRX, db.castRY = math.floor(rx + 0.5), math.floor(ry + 0.5)
           S.update()
         end)
@@ -5707,7 +5717,7 @@ hud.castBar.setup = function()
       m.hide.label = m.hide:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
       m.hide.label:SetPoint("LEFT", m.hide, "RIGHT", 24, 1)
       LOC.fix(m.hide.label, "Hide")
-      E.gripButton(m, m):SetPoint("LEFT", m.hide, "RIGHT", 2, 0)
+      hud.edit.gripButton(m, m):SetPoint("LEFT", m.hide, "RIGHT", 2, 0)
       m.hide:SetScript("OnClick", function(self)
         db.castBar = not (self:GetChecked() and true or false)
         S.update()
@@ -5738,9 +5748,22 @@ hud.castBar.setup = function()
     end
     local rx, ry = S.rx, S.ry
     if type(rx) ~= "number" then rx = 0 end
-    if type(ry) ~= "number" then ry = -((hud:GetHeight() or 182) + 100 + S.H / 2) end
+    if type(ry) ~= "number" then
+      -- WildCHUD 0.2.19: sit under the stance bar, swing timer or HUD, inside the green box
+      local base, st, sw = -(hud:GetHeight() or 182) - 8, hud.stance, hud.swing
+      if sw and db.swing ~= false and sw.frame and sw.frame:IsShown() then
+        local sry = type(sw.ry) == "number" and sw.ry or (base - (sw.h or 11) / 2)
+        base = sry - (sw.h or 11) / 2
+      end
+      if st and db.stance ~= false and st.frame and st.frame:IsShown() and type(st.ry) == "number" then
+        base = st.ry - (st.h or 36) / 2
+      end
+      ry = base - 8 - S.H / 2
+    end
     S.rx, S.ry = rx, ry
-    if f:GetWidth() ~= S.W or f:GetHeight() ~= S.H then f:SetSize(S.W, S.H) end
+    local fw = hud.barsW or S.W
+    S.W = fw
+    if f:GetWidth() ~= fw or f:GetHeight() ~= S.H then f:SetSize(fw, S.H) end
     f:ClearAllPoints()
     f:SetPoint("CENTER", hud, "TOP", rx, ry)
     if edit then
@@ -9417,7 +9440,7 @@ SlashCmdList["WILDCHUD"] = function(msg)
     local what, v = msg:match("^%s*%S*%s*(%S*)%s*(%S*)")
     local skey = ({ main = "swingMain", off = "swingOff", ranged = "swingRanged" })[what]
     if skey and (v == "on" or v == "off") then
-      db[skey] = v == "on" or nil
+      db[skey] = v == "on" and true or false
       if hud.swingUpdate then hud.swingUpdate() end
       say(T(v == "on" and "swing timer %s on." or "swing timer %s off."):format(what))
     elseif arg == "on" or arg == "off" then
