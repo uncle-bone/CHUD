@@ -1,12 +1,13 @@
 ## Interface: 16001, 120105, 120100, 11509
 ## Title: WildCHUD
-## Notes: One display for every class that follows your spec: health and power bars, your spec's moves, your damage over time on the target, the procs your talents give, a utility row you can switch on, timers that keep running in combat, WeaponSwingTimer's swing timer, a movable stance / aura bar, a movable cast bar, your class's buff reminders, and twelve looks (Wild, Radiant, Plain, Smooth, Forged Iron, Flat, Crimson, Azure, Emerald, Violet, Amber, Midnight), plus Wildshape for druids, five combo point styles (bar, circles, diamonds, squares, stars), a proc and debuff bar for every class, and SpellActivationOverlay's proc alerts built in (+SAO for its options). Classes so far: Priest, Hunter, Mage, Paladin, Warrior, Rogue, Shaman, Warlock, Druid. /chud opens the menu. Edited copy of CHUD by LimJahey1337.
+## Notes: One display for every class that follows your spec: health and power bars, your spec's moves, your damage over time on the target, the procs your talents give, a utility row you can switch on, timers that keep running in combat, a built-in WeaponSwingTimer swing timer with its own settings, a built-in PlayersCastbars cast bar with its own settings, a movable stance / aura bar, your class's buff reminders, and twelve looks (Wild, Radiant, Plain, Smooth, Forged Iron, Flat, Crimson, Azure, Emerald, Violet, Amber, Midnight), plus Wildshape for druids, five combo point styles (bar, circles, diamonds, squares, stars), a proc and debuff bar for every class, and SpellActivationOverlay's proc alerts built in (+SAO for its options). Classes so far: Priest, Hunter, Mage, Paladin, Warrior, Rogue, Shaman, Warlock, Druid. /chud opens the menu. Edited copy of CHUD by LimJahey1337.
 ## Author: LimJahey1337 (WildCHUD edit)
-## Version: 0.2.21
+## Version: 0.2.23
 ## X-License: All Rights Reserved
 ## IconTexture: Interface\AddOns\WildCHUD\media\WildCHUD_Icon.tga
-## SavedVariables: WildCHUDDB, WildCHUDSADB, CHUDDB, ClassHUDDB, SpellActivationOverlayDB
-## OptionalDeps: PriestHUD, HunterHUD, MageHUD, PaladinHUD, WarriorHUD, RogueHUD, ShamanHUD, DruidHUD, WeaponSwingTimer
+## SavedVariables: WildCHUDDB, WildCHUDSADB, WildCHUDSwingProfiles, WildCHUDCastbarsDB, CHUDDB, ClassHUDDB, SpellActivationOverlayDB
+## SavedVariablesPerCharacter: WildCHUDSwingCharacter
+## OptionalDeps: PriestHUD, HunterHUD, MageHUD, PaladinHUD, WarriorHUD, RogueHUD, ShamanHUD, DruidHUD
 ## DefaultState: enabled
 ## X-Category: Class
 ## X-SAO-Build: forever
@@ -25,6 +26,55 @@ Classes\Rogue.lua
 Classes\Shaman.lua
 Classes\Warlock.lua
 Classes\Druid.lua
+# WeaponSwingTimer (built into WildCHUD, with permission; names changed to WildCHUD)
+WST\Shared\utilities\localization.lua
+WST\Shared\utilities\config.lua
+WST\Shared\utilities\utils.lua
+WST\Shared\utilities\spells.lua
+WST\Classic\utilities\auras.lua
+WST\Shared\utilities\items.lua
+WST\Shared\utilities\appearance.lua
+WST\Shared\utilities\profiles.lua
+WST\Shared\player.lua
+WST\Classic\player.lua
+WST\Vanilla\player.lua
+WST\Shared\target.lua
+WST\Shared\castbar.lua
+WST\Classic\castbar.lua
+WST\Shared\queuing.lua
+WST\Classic\queuing.lua
+WST\Shared\classes\warrior.lua
+WST\Classic\classes\warrior.lua
+WST\Shared\classes\druid.lua
+WST\Shared\classes\hunter.lua
+WST\Classic\classes\hunter.lua
+WST\Shared\classes\paladin.lua
+WST\Shared\core.lua
+WST\Classic\core.lua
+
+# PlayersCastbars (built into WildCHUD, with permission; names changed to WildCHUD)
+Castbars\Libs\LibStub\LibStub.lua
+Castbars\Libs\CallbackHandler-1.0\CallbackHandler-1.0.xml
+Castbars\Libs\LibSharedMedia-3.0\LibSharedMedia-3.0.lua
+Castbars\Libs\AceAddon-3.0\AceAddon-3.0.xml
+Castbars\Libs\AceDB-3.0\AceDB-3.0.xml
+Castbars\Libs\AceDBOptions-3.0\AceDBOptions-3.0.xml
+Castbars\Libs\AceConsole-3.0\AceConsole-3.0.xml
+Castbars\Libs\AceGUI-3.0\AceGUI-3.0.xml
+Castbars\Libs\AceConfig-3.0\AceConfig-3.0.xml
+Castbars\Libs\LibDataBroker-1.1.lua
+Castbars\Libs\LibDualSpec-1.0\LibDualSpec-1.0.lua
+Castbars\SharedMediaWidgets.xml
+Castbars\Compat.lua
+Castbars\Castbars.lua
+Castbars\TargetCastbar.lua
+Castbars\FocusCastbar.lua
+Castbars\Features.lua
+Castbars\SpellColors.lua
+Castbars\Menu.lua
+Castbars\Gamepad.lua
+Castbars\Media.lua
+
 WildCHUD.lua
 Wildshape_Ref.lua
 Wildshape_CatLayout.lua

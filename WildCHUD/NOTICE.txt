@@ -34,11 +34,21 @@ Trademarks
   trademarks of Blizzard Entertainment, Inc. This add-on is not made, endorsed or supported by
   Blizzard Entertainment.
 
-WeaponSwingTimer 3.1.0 (bundled)
+WeaponSwingTimer 3.1.0 (built into WildCHUD)
   WeaponSwingTimer is (c) its authors LeftHandGlove, WatchYourSixx and Skad.
-  WildCHUD uses its swing timer with permission from the author. The unmodified
-  WeaponSwingTimer folder is included in the WildCHUD release ZIP, next to the
-  WildCHUD folder. Its own files keep their authors' notice and license terms.
+  WildCHUD uses its swing timer with permission from the author. The files are
+  integrated directly into the WildCHUD folder under WST\, with names, saved
+  settings, frames and settings panels changed to WildCHUD. The swing timer is
+  not a separate add-on. Its own files keep their authors' notice and license
+  terms.
+
+PlayersCastbars 1.2.12 (built into WildCHUD)
+  PlayersCastbars is (c) its authors Ckraigfriend and Sicso.
+  WildCHUD uses its cast bar with permission from the authors. The files are
+  integrated directly into the WildCHUD folder under Castbars\, with names,
+  saved settings, frames and settings panels changed to WildCHUD. The cast bar
+  is not a separate add-on. Its own files and embedded libraries keep their
+  authors' notices and license terms.
 
 If a rights holder has any concern about anything in this add-on, contact the author through
 its CurseForge page and it will be changed or removed.

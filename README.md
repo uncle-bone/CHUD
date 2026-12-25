@@ -1,18 +1,37 @@
 # WildCHUD
 
-> **[Download WildCHUD 0.2.21 - Latest Stable](https://github.com/uncle-bone/CHUD/releases/download/v0.2.21/WildCHUD-0.2.21.zip)** ([release notes](https://github.com/uncle-bone/CHUD/releases/tag/v0.2.21))
+> **[Download WildCHUD 0.2.23 - Latest Stable](https://github.com/uncle-bone/CHUD/releases/download/v0.2.23/WildCHUD-0.2.23.zip)** ([release notes](https://github.com/uncle-bone/CHUD/releases/tag/v0.2.23))
 
-**Latest stable release: WildCHUD 0.2.21 for World of Warcraft Forever (interface 16001).** The package contains two install folders: `WildCHUD` and `WeaponSwingTimer`.
+**Latest stable release: WildCHUD 0.2.23 for World of Warcraft Forever (interface 16001).** The package contains one install folder: `WildCHUD`. The swing timer from WeaponSwingTimer and the cast bar from PlayersCastbars are built into WildCHUD; they are not separate add-ons.
 
-WildCHUD is a class HUD addon for WoW Forever, based on CHUD 0.1.15 by LimJahey1337. One movable display follows your spec: health and power bars, your spec's moves, your damage over time on the target, the procs your talents give, a utility row you can switch on, timers that keep running in combat, WeaponSwingTimer's swing timer, a movable stance / aura bar, your class's buff reminders, and SpellActivationOverlay proc alerts built in. Supported classes: Priest, Hunter, Mage, Paladin, Warrior, Rogue, Shaman, Warlock and Druid.
+WildCHUD is a class HUD addon for WoW Forever, based on CHUD 0.1.15 by LimJahey1337. One movable display follows your spec: health and power bars, your spec's moves, your damage over time on the target, the procs your talents give, a utility row you can switch on, timers that keep running in combat, the built-in WeaponSwingTimer swing timer, the built-in PlayersCastbars cast bar, a movable stance / aura bar, your class's buff reminders, and SpellActivationOverlay proc alerts built in. Supported classes: Priest, Hunter, Mage, Paladin, Warrior, Rogue, Shaman, Warlock and Druid.
 
 Original CHUD code and art are (c) LimJahey1337, all rights reserved. See `WildCHUD/NOTICE.txt`. The old CHUD source is saved on the `legacy-chud` branch and in the [CHUD 0.1.15 release](https://github.com/uncle-bone/CHUD/releases/tag/v0.1.15).
 
 ## Downloads
 
-Install the `WildCHUD` and `WeaponSwingTimer` folders from the ZIP into your `Interface/AddOns` folder. Do not install the ZIP file itself.
+Install the `WildCHUD` folder from the ZIP into your `Interface/AddOns` folder. Do not install the ZIP file itself. Remove or disable any old separate `WeaponSwingTimer` or `PlayersCastbars` add-on folders, or you will get two timers and two cast bars.
 
-- [WildCHUD 0.2.21](https://github.com/uncle-bone/CHUD/releases/download/v0.2.21/WildCHUD-0.2.21.zip)
+- [WildCHUD 0.2.23](https://github.com/uncle-bone/CHUD/releases/download/v0.2.23/WildCHUD-0.2.23.zip)
+
+## What's new in 0.2.23
+
+- Removed WildCHUD's own custom cast bar.
+- PlayersCastbars is now integrated directly into WildCHUD. There is no separate PlayersCastbars add-on folder.
+- Its player, target, focus and pet cast bars use WildCHUD frame names, saved settings, options, messages and commands. Old `/pcb`, `/tcb`, `/fcb` and `/pcbmedia` commands are replaced by `/chud castconfig`.
+- All cast bars sit inside the green HUD area. Edit mode moves them with blue boxes and drag buttons, and they snap to the HUD bars, the swing timer bars and each other.
+- All cast bar settings are now in WildCHUD's normal settings: open `/chud`, then click **Cast bar settings...**, or run `/chud castconfig`.
+- `/chud castbar on|off` and the `/chud` **Cast bar** box turn the player cast bar on or off.
+- Live in-game test is still needed.
+
+## What's new in 0.2.22
+
+- WeaponSwingTimer is now integrated directly into WildCHUD. There is no separate WeaponSwingTimer add-on folder.
+- Its frames, saved settings, options, messages and commands are renamed to WildCHUD. Old `/wst` commands are replaced by `/chud swingconfig`.
+- All swing timer bars, including the player bar, shot bar and target bar, sit inside the green HUD area. Edit mode moves them with blue boxes and drag buttons, and they snap to the HUD bars and to each other.
+- All swing timer settings are now in WildCHUD's normal settings: open `/chud`, then click **Swing timer settings...**, or run `/chud swingconfig`.
+- The settings window has pages for Global, Player, Target, Shoot & Wand, Warrior, Druid, Paladin, Castbar, Appearance and Profiles, plus a **Defaults** button.
+- Live in-game test is still needed.
 
 If you used the old name, remove the old `CHUD` or `ClassHUD` folder before you install WildCHUD. Do not run CHUD and WildCHUD together; both include SpellActivationOverlay and can conflict. WildCHUD also includes SpellActivationOverlay, so disable the standalone `SpellActivationOverlay` add-on if it is installed.
 
@@ -200,10 +219,11 @@ Open `/chud`, then click **Edit**. The proc and debuff bar is inside the green H
 - `/chud edit` - open or close edit mode
 - `/chud bind on|off` - keybind mode
 - `/chud side on|off|horizontal|vertical` - turn the proc and debuff bar or change its direction
-- `/chud swing on|off` - turn WeaponSwingTimer's swing timer bars on or off
+- `/chud swing on|off` - turn the built-in swing timer bars on or off
 - `/chud swing main|off|ranged on|off` - turn the Main Hand swing bar, Off Hand bar or Shot bar on or off
-- `/wst` - open WeaponSwingTimer's own options
-- `/chud castbar on|off` - turn the cast bar on or off
+- `/chud swingconfig` - open WildCHUD's swing timer settings (same as **Swing timer settings...** in the `/chud` menu)
+- `/chud castbar on|off` - turn the built-in cast bar on or off
+- `/chud castconfig` - open WildCHUD's cast bar settings (same as **Cast bar settings...** in the `/chud` menu)
 - `/chud stance on|off` - turn the stance / aura bar on or off
 - `/chud theme <name>` - change the theme
 - `/chud combo bar|circles|diamonds|squares|stars` - change the combo point style
@@ -225,3 +245,4 @@ Open `/chud`, go to **Share**, then click **Backup settings**. Copy the code and
 - Lua 5.1 syntax checks passed for `WildCHUD.lua`, `WildCHUD_Debug.lua`, all class files, Wildshape files and SAO files.
 - Live in-game behavior of the newest changes was not tested.
 - Bundled SpellActivationOverlay is MIT licensed. See `WildCHUD/NOTICE.txt` and the license files in `WildCHUD/SAO`.
+- Built-in WeaponSwingTimer code is used with the author's permission. Built-in PlayersCastbars code is used with the authors' permission. See `WildCHUD/NOTICE.txt`.
