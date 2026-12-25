@@ -161,8 +161,29 @@ else
 end
 
 function core.RegisterEvents()
+    core.pending_events = core.pending_events or {}
     for _, event in ipairs(core.events) do
-        frame:RegisterEvent(event)
+        if InCombatLockdown and InCombatLockdown() and event == "COMBAT_LOG_EVENT_UNFILTERED" then
+            core.pending_events[event] = true
+        elseif not core.pending_events[event] then
+            frame:RegisterEvent(event)
+        end
+    end
+    for event in pairs(core.pending_events) do
+        if not (InCombatLockdown and InCombatLockdown()) then
+            frame:RegisterEvent(event)
+            core.pending_events[event] = nil
+        end
+    end
+    if next(core.pending_events) then
+        if not core.event_ticker then
+            core.event_ticker = C_Timer.NewTicker(0.25, function()
+                core.RegisterEvents()
+                if not next(core.pending_events) then
+                    if core.event_ticker then core.event_ticker:Cancel(); core.event_ticker = nil end
+                end
+            end)
+        end
     end
 end
 

@@ -121,7 +121,8 @@ function target.OnUpdate(elapsed)
 
         target.UpdateVisualsOnUpdate()
     else
-        target.frame:Hide()
+        local edit = _G.WildCHUDFrame and _G.WildCHUDFrame.edit and _G.WildCHUDFrame.edit.on
+        if not (edit and settings.enabled) then target.frame:Hide() end
     end
 end
 
@@ -392,7 +393,8 @@ function target.UpdateVisualsOnUpdate()
             frame:SetAlpha(settings.ooc_alpha)
         end
     else
-        frame:Hide()
+        local edit = _G.WildCHUDFrame and _G.WildCHUDFrame.edit and _G.WildCHUDFrame.edit.on
+        if not (edit and settings.enabled) then frame:Hide() end
     end
 end
 

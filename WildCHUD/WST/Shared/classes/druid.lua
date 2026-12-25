@@ -120,7 +120,7 @@ function druid.MaulTextColorPickerOnClick()
 end
 
 function druid.CreateConfigPanel(parent_panel)
-    druid.config_frame = CreateFrame("Frame", addon_name .. "ConfigPanel", parent_panel)
+    druid.config_frame = CreateFrame("Frame", addon_name .. "DruidConfigPanel", parent_panel)
     local panel = druid.config_frame
 
     -- Title Text

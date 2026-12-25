@@ -480,7 +480,7 @@ function warrior.SlamDelayOnValChange(self)
 end
 
 function warrior.CreateConfigPanel(parent_panel)
-    warrior.config_frame = CreateFrame("Frame", addon_name .. "ConfigPanel", parent_panel)
+    warrior.config_frame = CreateFrame("Frame", addon_name .. "WarriorConfigPanel", parent_panel)
     local panel = warrior.config_frame
 
     -- Title Text

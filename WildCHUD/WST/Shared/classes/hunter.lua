@@ -258,7 +258,8 @@ end
 --[[============================================================================================]]--
 
 function hunter.UpdateRangedDisplay()
-    hunter.frame:SetShown(settings.enabled and player.hasRanged and (PLAYER_IS_RANGED or settings.show_on_melee))
+    local edit = _G.WildCHUDFrame and _G.WildCHUDFrame.edit and _G.WildCHUDFrame.edit.on
+    hunter.frame:SetShown(settings.enabled and (edit or (player.hasRanged and (PLAYER_IS_RANGED or settings.show_on_melee))))
 end
 
 local isCastingAutoShot = false

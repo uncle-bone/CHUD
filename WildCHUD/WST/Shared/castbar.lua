@@ -570,7 +570,7 @@ end
 
 --- Initializes the main setting panel including layout, alignment, and design
 function castbar.CreateConfigPanel(parent_panel)
-    castbar.config_frame = CreateFrame("Frame", addon_name .. "HunterConfigPanel", parent_panel)
+    castbar.config_frame = CreateFrame("Frame", addon_name .. "CastbarConfigPanel", parent_panel)
     local panel = castbar.config_frame
 
     -- Title Text

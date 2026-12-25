@@ -985,7 +985,10 @@ local function MovableBars()
     add("player", WildCHUDCastbars.GetCastBar and WildCHUDCastbars:GetCastBar())
     add("target", WildCHUDCastbars.GetTargetCastBar and WildCHUDCastbars:GetTargetCastBar())
     add("focus", _G.WildCHUDCastbarFocus and _G.WildCHUDCastbarFocus.GetCastBar and _G.WildCHUDCastbarFocus:GetCastBar())
-    if WildCHUDCastbars.Features and Unit("pet").enabled then add("pet", WildCHUDCastbars.Features.ShowPetPreview(true)) end
+    local _, cls = UnitClass("player")
+    if WildCHUDCastbars.Features and (cls == "WARLOCK" or cls == "HUNTER" or cls == "MAGE" or Unit("pet").enabled) then
+        add("pet", WildCHUDCastbars.Features.ShowPetPreview(true))
+    end
     return list
 end
 

@@ -255,7 +255,7 @@ function appearance.BackdropAlphaOnValChange(self)
 end
 
 function appearance.CreateConfigPanel(parent_panel)
-    appearance.config_frame = CreateFrame("Frame", addon_name .. "ConfigPanel", parent_panel)
+    appearance.config_frame = CreateFrame("Frame", addon_name .. "AppearanceConfigPanel", parent_panel)
     local panel = appearance.config_frame
 
     panel.txtTitle = config.TextFactory(panel, L"Appearance Settings", 20)
@@ -733,9 +733,8 @@ function appearance.CreateExampleFrame()
         exampleFrame:SetScript("OnUpdate", ExampleFrames_OnUpdate)
     end)
 
-    exampleFrame:SetPoint("TOPLEFT", 270, -50)
-    exampleFrame:SetPoint("BOTTOM", SettingsPanel.Container.SettingsCanvas, 0, 50)
-    exampleFrame:SetWidth(EXAMPLE_WIDTH + 60)
+    exampleFrame:SetPoint("TOPLEFT", 290, -50)
+    exampleFrame:SetSize(EXAMPLE_WIDTH + 60, 470)
 
     exampleFrame.txtTitle = config.TextFactory(exampleFrame, L"Current Bar Settings (Scaled)", 14)
     exampleFrame.txtTitle:SetPoint("BOTTOMLEFT", exampleFrame, "TOPLEFT", 10, 10)

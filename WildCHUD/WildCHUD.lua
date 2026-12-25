@@ -1,4 +1,4 @@
--- WildCHUD 0.2.23. One display that follows your class and your spec.
+-- WildCHUD 0.2.24. One display that follows your class and your spec.
 -- WildCHUD is an edited copy of CHUD 0.1.15. Original code and art: LimJahey1337; see NOTICE.txt.
 -- (c) 2026 LimJahey1337, all rights reserved (see NOTICE.txt).
 -- WildCHUD's core (2026-10-23 [B]): the framework every class HUD shares, cut out of Priest HUD 0.1.1 so that one fix
@@ -61,7 +61,7 @@
 --   (/wchud is short for /chud)
 
 local ADDON, ns = ...
-local VERSION = "0.2.23"
+local VERSION = "0.2.24"
 local _, CLASS = UnitClass("player")
 local C = ns and ns.classes and ns.classes[CLASS]   -- the class's file (Classes\*.lua): what its specs show
 if not C then return end
@@ -4923,7 +4923,9 @@ hud.wst.setup = function()
     local m = e.mover
     if not m then
       m = CreateFrame("Frame", nil, f)
-      m:SetFrameLevel((f:GetFrameLevel() or 0) + 30)
+      m:SetFrameStrata("HIGH")
+      m:SetFrameLevel((hud:GetFrameLevel() or 0) + 44)
+      if m.SetClampedToScreen then m:SetClampedToScreen(false) end
       m.fill = m:CreateTexture(nil, "BACKGROUND"); m.fill:SetAllPoints()
       m.edges = {}
       for i = 1, 4 do m.edges[i] = m:CreateTexture(nil, "BORDER") end
@@ -4979,7 +4981,7 @@ hud.wst.setup = function()
   end
 
   local function hookFrame(e, f)
-    if e.hooked then return end
+    if e.hooked or not (f and f.HookScript) then return end
     e.hooked = true
     f:HookScript("OnShow", function() C_Timer.After(0, function() if W.update then W.update() end end) end)
     f:HookScript("OnHide", function() hideMover(e) end)
@@ -4993,7 +4995,9 @@ hud.wst.setup = function()
     local hs = (hud.GetEffectiveScale and hud:GetEffectiveScale()) or 1
     local us = (UIParent and UIParent.GetEffectiveScale and UIParent:GetEffectiveScale()) or 1
     for _, e in ipairs(W.list) do
-      local f = _G[e.frameName]
+      local f = e.frame
+      if not (f and f.HookScript) then f = _G[e.frameName] end
+      if not (f and f.HookScript) then f = nil end
       e.frame = f
       if f then
         hookFrame(e, f)
@@ -5004,6 +5008,15 @@ hud.wst.setup = function()
         if math.abs((f:GetScale() or 1) - want) > 0.001 then pcall(function() f:SetScale(want) end) end
         local s = W.settings(e.page)
         if s and s.enabled == false then f:Hide() end
+        if not edit and e.forced then
+          e.forced = nil
+          f:Hide()
+        end
+        if edit and not f:IsShown() and (not s or s.enabled ~= false)
+          and (f:GetWidth() or 0) > 0 and (f:GetHeight() or 0) > 0 then
+          f:Show()
+          e.forced = true
+        end
         if f:IsShown() then
           local h = f:GetHeight() or 12
           local w = f:GetWidth() or 300
@@ -5483,7 +5496,9 @@ hud.castBars.setup = function()
     local m = e.mover
     if not m then
       m = CreateFrame("Frame", nil, f)
-      m:SetFrameLevel((f:GetFrameLevel() or 0) + 30)
+      m:SetFrameStrata("HIGH")
+      m:SetFrameLevel((hud:GetFrameLevel() or 0) + 44)
+      if m.SetClampedToScreen then m:SetClampedToScreen(false) end
       m.fill = m:CreateTexture(nil, "BACKGROUND"); m.fill:SetAllPoints()
       m.edges = {}
       for i = 1, 4 do m.edges[i] = m:CreateTexture(nil, "BORDER") end
@@ -5539,7 +5554,7 @@ hud.castBars.setup = function()
   end
 
   local function hookFrame(e, f)
-    if e.hooked then return end
+    if e.hooked or not (f and f.HookScript) then return end
     e.hooked = true
     f:HookScript("OnShow", function() C_Timer.After(0, function() if W.update then W.update() end end) end)
     f:HookScript("OnHide", function() hideMover(e) end)
@@ -5564,7 +5579,9 @@ hud.castBars.setup = function()
     local hs = (hud.GetEffectiveScale and hud:GetEffectiveScale()) or 1
     local us = (UIParent and UIParent.GetEffectiveScale and UIParent:GetEffectiveScale()) or 1
     for _, e in ipairs(W.list) do
-      local f = _G[e.frameName]
+      local f = e.frame
+      if not (f and f.HookScript) then f = _G[e.frameName] end
+      if not (f and f.HookScript) then f = nil end
       e.frame = f
       if f then
         hookFrame(e, f)

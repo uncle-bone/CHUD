@@ -135,7 +135,7 @@ function paladin.PaladinOffsetOnValChange(self)
 end
 
 function paladin.CreateConfigPanel(parent_panel)
-    paladin.config_frame = CreateFrame("Frame", addon_name .. "ConfigPanel", parent_panel)
+    paladin.config_frame = CreateFrame("Frame", addon_name .. "PaladinConfigPanel", parent_panel)
     local panel = paladin.config_frame
 
     -- Twist Title Text

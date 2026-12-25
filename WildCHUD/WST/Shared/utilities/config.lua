@@ -131,7 +131,7 @@ function config.BuildOptionsWindow()
     scroll:SetPoint("TOPLEFT", w, "TOPLEFT", 156, -38)
     scroll:SetPoint("BOTTOMRIGHT", w, "BOTTOMRIGHT", -34, 48)
     local child = CreateFrame("Frame", nil, scroll)
-    child:SetSize(660, 1200)
+    child:SetSize(660, 1450)
     scroll:SetScrollChild(child)
     w.scroll = scroll
     w.child = child
@@ -156,10 +156,10 @@ function config.BuildOptionsWindow()
     end
     for i, page in ipairs(pages) do
         if page.panel then
-            page.panel:SetParent(child)
             page.panel:ClearAllPoints()
-            page.panel:SetPoint("TOPLEFT", child, "TOPLEFT", 6, -4)
-            page.panel:SetSize(1, 1)
+            page.panel:SetParent(child)
+            page.panel:SetPoint("TOPLEFT", 6, -4)
+            page.panel:SetSize(660, 1400)
             page.panel:Hide()
         end
         local b = CreateFrame("Button", nil, w, "UIPanelButtonTemplate")
@@ -180,7 +180,7 @@ function config.BuildOptionsWindow()
     w.selectPage = selectPage
     w:SetScript("OnShow", function() selectPage(w.selected or 1) end)
     config.OpenOptions = function(pageIndex)
-        w:Show()
+        w:Show()
         local idx = pageIndex
         if type(idx) == "string" then
             local map = { global = 1, player = 2, target = 3, shoot = 4, hunter = 4, warrior = 5, druid = 6, paladin = 7, castbar = 8, appearance = 9, profiles = 10 }

@@ -394,7 +394,7 @@ local function createButtonOnClick()
 end
 
 function profiles.CreateConfigPanel(parent_panel)
-    profiles.config_frame = CreateFrame("Frame", addon_name .. "ConfigPanel", parent_panel)
+    profiles.config_frame = CreateFrame("Frame", addon_name .. "ProfilesConfigPanel", parent_panel)
     local panel = profiles.config_frame
 
     -- Title Text

@@ -506,7 +506,6 @@ local _focusStopFrame_UNUSED = nil
 
 -- Expose API (focus bar config now lives in WildCHUDCastbars.db.profile.focus via /chud castconfig)
 _G["WildCHUDCastbarFocus"] = WildCHUDCastbarFocus
-_G[ADDON_NAME .. "_FocusCastBar"] = WildCHUDCastbarFocus
 
 -- Preview Focus Cast Bar Logic
 function WildCHUDCastbarFocus:ShowFocusPreviewCastBar()
