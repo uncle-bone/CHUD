@@ -4,9 +4,7 @@
 
 **Latest stable release: WildCHUD 0.2.35 for World of Warcraft Forever (interface 16001).** The package contains one install folder: `WildCHUD`. The swing timer and cast bars are native WildCHUD features now; they are not separate add-ons and they have no separate settings windows.
 
-WildCHUD is a class HUD addon for WoW Forever, based on CHUD 0.1.15 by LimJahey1337. One movable display follows your spec: health and power bars, your spec's moves, your damage over time on the target, the procs your talents give, a utility row you can switch on, timers that keep running in combat, a native swing timer, native cast bars, a movable stance / aura bar, your class's buff reminders, and SpellActivationOverlay proc alerts built in. Supported classes: Priest, Hunter, Mage, Paladin, Warrior, Rogue, Shaman, Warlock and Druid.
-
-Original CHUD code and art are (c) LimJahey1337, all rights reserved. See `WildCHUD/NOTICE.txt`. The old CHUD source is saved on the `legacy-chud` branch and in the [CHUD 0.1.15 release](https://github.com/uncle-bone/CHUD/releases/tag/v0.1.15).
+WildCHUD is a class HUD addon for WoW Forever. One movable display follows your spec: health and power bars, your spec's moves, your damage over time on the target, the procs your talents give, a utility row you can switch on, timers that keep running in combat, a native swing timer, native cast bars, a movable stance / aura bar, your class's buff reminders, and SpellActivationOverlay proc alerts built in. Supported classes: Priest, Hunter, Mage, Paladin, Warrior, Rogue, Shaman, Warlock and Druid.
 
 ## Downloads
 
