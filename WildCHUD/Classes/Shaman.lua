@@ -32,7 +32,7 @@ C.LEVELING = "elemental"   -- the display before the first talent point
 C.LABEL_SAMPLE = "Projection"   -- a long name of the class's, for the name under the icons (kept at launch's rename to
 -- Totemic Call: it only sets the label width, and changing it would move every shaman label)
 C.UTIL_LINE = "Frost Shock, the utility totems and Totemic Call"   -- what "utility on" says, whole
-C.COLOR = "0070de"   -- the chat line's name colour (the class colour)
+C.COLOR = "0070de"   -- the chat line's name color (the class color)
 C.imbue = true   -- the core's optional imbue piece
 C.totems = true   -- the core's optional totems piece
 C.clearcasting = true   -- the core's optional clearcasting piece

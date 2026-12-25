@@ -10,7 +10,7 @@
 -- tc: SetTexCoord's 8 numbers (UL, LL, UR, LR). mask: our mask laid STRAIGHT on the piece's own
 -- quad (no texcoords). clip: the element's shared mask applies too.
 -- lightOnly: the piece is only an ADD light (the life of the sun and moon): its alpha is
--- light + A * crest(phase), Wildshape_Ref.Flow(set, A, S.t / LIFE_T, LIFE_K); colour lightColor.
+-- light + A * crest(phase), Wildshape_Ref.Flow(set, A, S.t / LIFE_T, LIFE_K); color lightColor.
 -- Texture objects: 66 textures, 46 masks.
 WildCHUD_BalanceLayout = {
   version = 1,

@@ -18,7 +18,7 @@ C.SPECS = { "level", "healer", "cat", "bear", "balance" }   -- the forms, in Dru
 C.LETTERS = { level = "l", healer = "h", cat = "c", bear = "b", balance = "m" }   -- each form's letter in a share code: never change one
 C.LEVELING = "level"   -- the display with nothing else to go on (Caster)
 C.LABEL_SAMPLE = "Innervate"   -- a long name of the class's, for the name under the icons
-C.COLOR = "ff7d0a"   -- the chat line's name colour (the class colour)
+C.COLOR = "ff7d0a"   -- the chat line's name color (the class color)
 C.EDIT_FORMS = { level = "Caster", healer = "Resto", cat = "Cat", bear = "Bear", balance = "Moonkin" }   -- edit mode's names
 C.ADD_FROM = { "healer", "balance", "cat", "bear", "level" }   -- "Add from other forms": its order
 C.forms = true   -- the core's optional forms piece: the display by form (C.modeKey), the Caster HUD pick, the words

@@ -28,7 +28,7 @@ C.LETTERS = { holy = "h", protection = "p", retribution = "r" }   -- each spec's
 C.LEVELING = "retribution"   -- the display before the first talent point
 C.LABEL_SAMPLE = "Retribution"   -- a long name of the class's, for the name under the icons
 C.UTIL_SAY = "Hammer of Justice, Freedom, Protection"   -- what "utility on" names
-C.COLOR = "f58cba"   -- the chat line's name colour (the class colour)
+C.COLOR = "f58cba"   -- the chat line's name color (the class color)
 C.SLASH_EXTRA = { "/wchudpally" }   -- more commands for the menu
 C.pallypower = true   -- the core's optional pallypower piece
 C.CAST_NOTE = { ["Oath of Light"] = true }   -- 0.1.12: cast on an ally: timed from your cast, the ally's name over it

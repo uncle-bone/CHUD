@@ -89,9 +89,9 @@ function Ref.Build(parent, el, opts)
     elseif w > 0 then
       local t = newTex(set, p, x, w, tc, p.blend or "BLEND", p.sub or 0)
       local c = p.color or { 1, 1, 1, 1 }
-      -- The piece's own alpha rides on SetAlpha, never the vertex colour: in game (2026-10-12, the bear)
+      -- The piece's own alpha rides on SetAlpha, never the vertex color: in game (2026-10-12, the bear)
       -- pieces given vertex alpha 0 or 0.12 drew at full strength once the fade called SetAlpha, and the
-      -- bear's light layers bleached the roots. Vertex colour carries the tint only.
+      -- bear's light layers bleached the roots. Vertex color carries the tint only.
       t:SetVertexColor(c[1], c[2], c[3], 1)
       t.wsA = c[4] or 1
       t:SetAlpha(t.wsA)

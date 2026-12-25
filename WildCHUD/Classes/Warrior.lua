@@ -34,7 +34,7 @@ C.LETTERS = { arms = "a", fury = "f", protection = "p" }   -- each spec's letter
 C.LEVELING = "arms"   -- the display before the first talent point
 C.LABEL_SAMPLE = "Retaliation"   -- a long name of the class's, for the name under the icons
 C.UTIL_SAY = "Charge, interrupts"   -- what "utility on" names
-C.COLOR = "c79c6e"   -- the chat line's name colour (the class colour)
+C.COLOR = "c79c6e"   -- the chat line's name color (the class color)
 C.POWER = "Rage"   -- the class's power (edit mode's preview and its box)
 C.STACKS_SEEN_OLD = "Gore Drinker"   -- an old one-flag "seen" memory meant this charge slot
 

@@ -88,7 +88,7 @@ if C.pips then defaults.pips = true end
 local db
 
 local menuQuiet = false   -- the menu runs slash commands without chat replies
-local function say(msg) if menuQuiet then return end DEFAULT_CHAT_FRAME:AddMessage("|cff" .. (C.COLOR or "ffffff") .. "WildCHUD:|r " .. msg) end   -- the class's colour (its file)
+local function say(msg) if menuQuiet then return end DEFAULT_CHAT_FRAME:AddMessage("|cff" .. (C.COLOR or "ffffff") .. "WildCHUD:|r " .. msg) end   -- the class's color (its file)
 
 local secret = issecretvalue or function() return false end
 -- The secret test must come first: comparing a secret value with anything, nil included,
@@ -897,7 +897,7 @@ THEMES.radiant = setmetatable({
   -- A StatusBar resizes its fill on every update, so the bevel could not be cropped off in place.
   fillAtlasOff = { [0] = "UI-HUD-UnitFrame-Player-PortraitOn-Bar-Mana", [1] = "UI-HUD-UnitFrame-Player-PortraitOn-Bar-Rage",
     [3] = "UI-HUD-UnitFrame-Player-PortraitOn-Bar-Energy" },
-  -- mana keeps the art's blue (his: "can we use the same blue as before?"): its mean colour, (6, 84, 191), over the
+  -- mana keeps the art's blue (his: "can we use the same blue as before?"): its mean color, (6, 84, 191), over the
   -- flat fill's 82% mean (dev: measured from Forever's copy of atlas file 4631591); rage likewise, (205, 39, 24) (his:
   -- "rage seems kind of pink too. can we do the old rage bar color?")
   -- then 15% darker, (0.98, 0.18, 0.12) -> (0.83, 0.15, 0.10) (his: "energy is fine. make the rage darker")
@@ -1193,7 +1193,7 @@ hud.forgeBuild()
 -- keeps the amount secret, in a fight and out of it, so the HUD never reads it: the client's heal-prediction calculator
 -- clamps it to the missing health, and a second StatusBar, its left edge on the health fill's right edge, takes it as
 -- its value (HealBot's route; dev\heal_probe proved it in his client 2026-12-07, in dungeons and solo: "yep green bar
--- is seeing the heals"). Its colour is the health bar's own, see-through (his: "incoming heals should just be a
+-- is seeing the heals"). Its color is the health bar's own, see-through (his: "incoming heals should just be a
 -- transparent shade of the like color. not green incoming heals on a red health bar"). The bar's numbers move to a
 -- layer above it with the bar's frame art and sheen, so the heal sits in the frame as the fill does (his: "mesh the
 -- incoming heals into the bar frame, it was popping out"); the layers over the bars (the vine, the trim, the ants,
@@ -1227,9 +1227,9 @@ hud.healBuild = function()
     end
     if heal.texKey ~= hpBar.fillKey and hpBar.fillKey then   -- texKey, not fillKey: the dry runs count bars by fillKey
       heal:SetStatusBarTexture(hpBar.fillKey); heal.texKey = hpBar.fillKey
-      heal.r = nil                                         -- the colour again on the new texture
+      heal.r = nil                                         -- the color again on the new texture
     end
-    local r, g, b = hpBar:GetStatusBarColor()              -- the health bar's colour (red, green, the theme's)
+    local r, g, b = hpBar:GetStatusBarColor()              -- the health bar's color (red, green, the theme's)
     if r and (r ~= heal.r or g ~= heal.g or b ~= heal.b) then
       heal.r, heal.g, heal.b = r, g, b
       heal:SetStatusBarColor(r, g, b, heal.alpha)
@@ -3803,7 +3803,7 @@ function hud.energyBear(preview, under)
 end
 
 -- Shift marks: "Marks on the mana bar that show the cost of shifting" (his pick of two, "a"). One mark per combat form
--- you know, at the mana it costs to shift into it, in the colour of the form's name; forms that cost the same share
+-- you know, at the mana it costs to shift into it, in the color of the form's name; forms that cost the same share
 -- the mark, split top to bottom. The cost is the game's (GetSpellPowerCost, never secret), so a talent that cuts it
 -- counts, and a free shift (Clearcasting) draws none. Each mark rides an invisible bar of its own, filled as far as
 -- the cost is of your mana: the client lays the fill out, so a secret mana pool still places it.
@@ -5543,6 +5543,10 @@ function hud.iconKey(d) return d and (d.name or d.short) end
 -- replace all three, so they are dropped rather than half-applied.
 function E.migrate()
   if not db then return end
+  if db.snapVer ~= 2 then
+    if db.editSnap == false then db.editSnap = nil end
+    db.snapVer = 2
+  end
   db.order, db.layout, db.free, db.editUnlock = nil, nil, nil, nil
   db.swing, db.swingRX, db.swingRY, db.swingMain, db.swingOff, db.swingRanged = nil, nil, nil, nil, nil, nil   -- 0.2.21: old swing timer settings
   -- Personal addition: old off-screen floating icons are gone; show the icons in their rows again.
@@ -6214,55 +6218,68 @@ function E.candidateRects(ownFrame, ownPiece)
   if hud.stance and hud.stance.frame and hud.stance.frame:IsShown() and hud.stance.w then add(hud.stance.frame) end
   if hud.castBars and hud.castBars.list then
     for _, e in ipairs(hud.castBars.list) do
-      if e.frame and e.frame:IsShown() then add(e.frame) end
+      local fr = e.frame or e.bar
+      if fr and fr:IsShown() then add(fr) end
     end
   end
   if hud.wst and hud.wst.list then
     for _, e in ipairs(hud.wst.list) do
-      if e.frame and e.frame:IsShown() then add(e.frame) end
+      local fr = e.frame or e.bar
+      if fr and fr:IsShown() then add(fr) end
     end
   end
   return out
 end
 
--- Line a dragged box up with any other shown bar when its edge or middle is close to it.
--- It lines edges up, or stacks the box directly above or below another bar. A snap that would
--- make two boxes overlap is skipped, so snapped bars never sit on top of each other.
+-- Line a dragged element up with any other shown element when its middle or edge is close.
+-- Middle-to-middle alignment wins first (so elements line up evenly), then edges, then the grid.
 function E.align(cx, cy, w, h, ownFrame, ownPiece)
-  if db and db.editSnap == false then return cx, cy end
-  local near = 10
+  if not db or db.editSnap == false then return cx, cy end
+  local near = 20
+  local step = E.GRID or 8
+  local gh = hud:GetHeight() or 182
+  local gox, goy = 0, -gh / 2
   local cand = E.candidateRects(ownFrame, ownPiece)
-  if #cand == 0 then return cx, cy end
-  local l0, r0, b0, t0 = cx - w / 2, cx + w / 2, cy - h / 2, cy + h / 2
-  local function overlaps(l, r, b, t)
-    for _, c in ipairs(cand) do
-      if l < c.r - 0.05 and r > c.l + 0.05 and b < c.t - 0.05 and t > c.b + 0.05 then return true end
+  local function snapAxis(v, half, centers, lows, highs, origin)
+    local bestD, best
+    for _, c in ipairs(centers) do
+      local d = c - v
+      local ad = math.abs(d)
+      if ad <= near and (not bestD or ad < bestD) then bestD, best = ad, d end
     end
-    return false
+    if best then return v + best, true end
+    for _, c in ipairs(lows) do
+      local d = c - (v - half)
+      local ad = math.abs(d)
+      if ad <= near and (not bestD or ad < bestD) then bestD, best = ad, d end
+    end
+    for _, c in ipairs(highs) do
+      local d = c - (v + half)
+      local ad = math.abs(d)
+      if ad <= near and (not bestD or ad < bestD) then bestD, best = ad, d end
+    end
+    for _, c in ipairs(highs) do
+      local d = c - (v - half)
+      local ad = math.abs(d)
+      if ad <= near and (not bestD or ad < bestD) then bestD, best = ad, d end
+    end
+    for _, c in ipairs(lows) do
+      local d = c - (v + half)
+      local ad = math.abs(d)
+      if ad <= near and (not bestD or ad < bestD) then bestD, best = ad, d end
+    end
+    if best then return v + best, true end
+    local g = origin + math.floor((v - origin) / step + 0.5) * step
+    return g, false
   end
-  local xs, ys = { 0 }, { 0 }
-  local function addx(d) if math.abs(d) <= near then xs[#xs + 1] = d end end
-  local function addy(d) if math.abs(d) <= near then ys[#ys + 1] = d end end
+  local xc, xl, xr, yc, yl, yr = {}, {}, {}, {}, {}, {}
   for _, c in ipairs(cand) do
-    addx(c.l - l0); addx(c.cx - cx); addx(c.r - r0)
-    addx(c.r - l0); addx(c.l - r0)
-    addy(c.t - t0); addy(c.cy - cy); addy(c.b - b0)
-    addy(c.t - b0); addy(c.b - t0)
+    xc[#xc + 1] = c.cx; xl[#xl + 1] = c.l; xr[#xr + 1] = c.r
+    yc[#yc + 1] = c.cy; yl[#yl + 1] = c.b; yr[#yr + 1] = c.t
   end
-  local bestD, bx, by = math.huge, 0, 0
-  for _, dx in ipairs(xs) do
-    for _, dy in ipairs(ys) do
-      if dx ~= 0 or dy ~= 0 then
-        local d = math.abs(dx) + math.abs(dy)
-        if d < bestD then
-          local l, r, b, t = l0 + dx, r0 + dx, b0 + dy, t0 + dy
-          if not overlaps(l, r, b, t) then bestD, bx, by = d, dx, dy end
-        end
-      end
-    end
-  end
-  if bestD == math.huge then return cx, cy end
-  return cx + bx, cy + by
+  local nx = snapAxis(cx, w / 2, xc, xl, xr, gox)
+  local ny = snapAxis(cy, h / 2, yc, yl, yr, goy)
+  return nx, ny
 end
 
 -- The container: the HUD's own spot (hud.spot: this form's, or the shared db.x / db.y), which every socket hangs off. The frame itself sits at the spot
@@ -6781,6 +6798,7 @@ function E.fit()
   M.warn:SetPoint("BOTTOM", warnText, "BOTTOM", 0, -3)
   if ww > 1 then M.warn:SetSize(math.max(40, ww + 12), 20) else M.warn:SetSize(170, 20) end
   M.warn:Show()
+  if not E.gridFrame or not E.gridFrame:IsShown() then E.drawGrid() end
   -- the container is the HUD's own spot, so it stays put when the bars (which carry the frame) change sockets
   local g = E.grip()
   local bx, by = hud.layoutOff("bars")
@@ -6911,18 +6929,27 @@ function E.drawGrid()
   if not g then
     g = CreateFrame("Frame", "WildCHUDEditGrid", UIParent)
     g:SetFrameStrata("LOW")
+    g:SetFrameLevel(0)
     g:EnableMouse(false)
     g.lines = {}
     E.gridFrame = g
   end
   g:ClearAllPoints()
-  g:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 0, 0)
-  g:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", 0, 0)
+  g:SetAllPoints(UIParent)
   g:Show()
   local W = UIParent:GetWidth() or 1920
   local H = UIParent:GetHeight() or 1080
-  local step = (E.GRID or 8) * 2
-  local cx, cy = W / 2, H / 2
+  local hs = hud:GetEffectiveScale() or 1
+  local us = UIParent:GetEffectiveScale() or 1
+  local hx, hy = hud:GetCenter()
+  if not hx or not hy then return end
+  local hudH = hud:GetHeight() or 182
+  local ox = (hx * hs) / us
+  local oy = (hy * hs + hudH * hs / 2) / us
+  local k = hs / us
+  local step = E.GRID or 8
+  local cx = ox
+  local cy = oy - hudH / 2 * k
   local texs, n = g.lines, 0
   local function line(x1, y1, x2, y2, r, gg, b, a)
     n = n + 1
@@ -6934,15 +6961,19 @@ function E.drawGrid()
     if x1 == x2 then t:SetSize(1, y2 - y1) else t:SetSize(x2 - x1, 1) end
     t:Show()
   end
-  local nx = math.ceil((W / 2) / step)
-  for i = -nx, nx do
-    local x = math.floor(cx + i * step + 0.5)
-    if i == 0 then line(x, 0, x, H, 0.8, 0.9, 1, 0.35) else line(x, 0, x, H, 0.8, 0.9, 1, 0.12) end
+  local xmin, xmax = (0 - cx) / k, (W - cx) / k
+  local kmin = math.floor(xmin / step) - 1
+  local kmax = math.ceil(xmax / step) + 1
+  for i = kmin, kmax do
+    local px = math.floor(cx + i * step * k + 0.5)
+    if i == 0 then line(px, 0, px, H, 0.75, 0.9, 1, 0.55) else line(px, 0, px, H, 0.75, 0.9, 1, 0.14) end
   end
-  local ny = math.ceil((H / 2) / step)
-  for i = -ny, ny do
-    local y = math.floor(cy + i * step + 0.5)
-    if i == 0 then line(0, y, W, y, 0.8, 0.9, 1, 0.35) else line(0, y, W, y, 0.8, 0.9, 1, 0.12) end
+  local ymin, ymax = (0 - cy) / k, (H - cy) / k
+  local jmin = math.floor(ymin / step) - 1
+  local jmax = math.ceil(ymax / step) + 1
+  for i = jmin, jmax do
+    local py = math.floor(cy + i * step * k + 0.5)
+    if i == 0 then line(0, py, W, py, 0.75, 0.9, 1, 0.55) else line(0, py, W, py, 0.75, 0.9, 1, 0.14) end
   end
   for i = n + 1, #texs do texs[i]:Hide() end
 end
@@ -7066,7 +7097,7 @@ function E.bar()
     db.formShown[E.form] = v and true or false
     currentMode = nil; update()
   end)
-  t.snap = box("Snap", t.shown.label, 12, 0, function(v) db.editSnap = v and nil or false; E.drawGrid() end)
+  t.snap = box("Snap", t.shown.label, 12, 0, function(v) db.editSnap = v and nil or false; db.snapVer = 2; E.drawGrid() end)
   t.reset = CreateFrame("Button", nil, t, "UIPanelButtonTemplate")
   -- 2.4.0: moved here from the menu's Layout tab (a layout tool belongs with the layout editor).
   t.copyAll = CreateFrame("Button", nil, t, "UIPanelButtonTemplate")
@@ -7654,6 +7685,7 @@ function E.start()
   if menu then menu:Hide() end
   E.bar():Show()
   E.show(currentModeKey())   -- the live form, never the last one drawn
+  E.drawGrid()
   if hud.wstUpdate then pcall(hud.wstUpdate) end
   if hud.castBarsUpdate then pcall(hud.castBarsUpdate) end
 end
@@ -8698,6 +8730,16 @@ local function buildMenu()
   colorButton("Text", "swingColorText", { 1, 1, 1, 1 }, true, 160)
   y = y - 26
 
+  heading("Warrior swing markers")
+  m.swingSlamBar = check("Slam delay", function(v) styleFlag("swingSlamBar", v) end)
+  m.swingSlamGCD = check("Slam GCD spark", function(v) styleFlag("swingSlamGCD", v) end, 160)
+  y = y - 26
+  m.swingSlamOne = check("Slam one-hand", function(v) styleFlag("swingSlamOneHand", v and true or nil) end, 16)
+  colorButton("Slam marker", "swingColorSlam", { 0.9, 0.15, 0.05, 1 }, false, 160)
+  y = y - 26
+  m.swingSlamMs = slider(20, 500, 5, "swingslamdelay", "%d", "Slam delay: %d ms", 0)
+  y = y - 50
+
   heading("Cast bar")
   m.castBar = check("Cast bar", function(v) quietly("castbar " .. (v and "on" or "off")) end)
   m.castTarget = check("Target", function(v) quietly("castbar target " .. (v and "on" or "off")) end, 16)
@@ -8710,7 +8752,7 @@ local function buildMenu()
   m.castSparks = check("Spark", function(v) styleFlag("castSparks", v) end, 160)
   y = y - 26
   m.castShield = check("Shield", function(v) styleFlag("castShield", v) end, 16)
-  m.castClass = check("Class colour", function(v) styleFlag("castClassColor", v) end, 160)
+  m.castClass = check("Class color", function(v) styleFlag("castClassColor", v) end, 160)
   y = y - 26
   m.castDec = check("Show tenths", function(v) styleFlag("castDecimals", v and 1 or 0) end, 16)
   m.castTrunc = check("Cut long names", function(v) styleFlag("castTruncateName", v) end, 160)
@@ -8736,6 +8778,10 @@ local function buildMenu()
   y = y - 26
   colorButton("Can't interrupt", "castColorProtected", { 1, 0.5, 0, 1 }, false, 16)
   colorButton("Text", "castColorText", { 1, 1, 1, 1 }, true, 160)
+  y = y - 26
+  heading("Cast markers")
+  m.castTicks = check("Channel ticks", function(v) styleFlag("castChannelTicks", v) end, 16)
+  colorButton("Tick", "castColorTicks", { 1, 1, 1, 0.75 }, true, 160)
   y = y - 26
 
   -- 2.4.0, his: "couldnt we just put layout in general and look in edit" and "edit just needs to be a tiny bar
@@ -8872,6 +8918,10 @@ refreshMenu = function()
   if menu.swingSparks then menu.swingSparks:SetChecked(db.swingSparks ~= false) end
   if menu.swingFill then menu.swingFill:SetChecked(db.swingFillEmpty ~= false) end
   if menu.swingBorder then menu.swingBorder:SetChecked(db.swingBorder == true) end
+  if menu.swingSlamBar then menu.swingSlamBar:SetChecked(db.swingSlamBar ~= false) end
+  if menu.swingSlamGCD then menu.swingSlamGCD:SetChecked(db.swingSlamGCD ~= false) end
+  if menu.swingSlamOne then menu.swingSlamOne:SetChecked(db.swingSlamOneHand == true) end
+  if menu.castTicks then menu.castTicks:SetChecked(db.castChannelTicks ~= false) end
   if menu.castSparks then menu.castSparks:SetChecked(db.castSparks ~= false) end
   if menu.castShield then menu.castShield:SetChecked(db.castShield ~= false) end
   if menu.castClass then menu.castClass:SetChecked(db.castClassColor ~= false) end
@@ -8907,6 +8957,7 @@ refreshMenu = function()
       { menu.swingGap, tonumber(db.swingGap) or 2 }, { menu.swingFont, tonumber(db.swingFont) or 10 },
       { menu.swingAlpha, math.floor((db.swingAlpha or 1) * 100 + 0.5) },
       { menu.swingBackAlpha, tonumber(db.swingBackAlpha) or 50 },
+      { menu.swingSlamMs, tonumber(db.swingSlamDelayMs) or 100 },
       { menu.castW, tonumber(db.castW) or 220 }, { menu.castH, tonumber(db.castH) or 18 },
       { menu.castText, tonumber(db.castText) or 12 }, { menu.castIconSize, tonumber(db.castIconSize) or 18 },
       { menu.castAlpha, math.floor((db.castAlpha or 1) * 100 + 0.5) } }) do
@@ -9205,7 +9256,7 @@ SlashCmdList["WILDCHUD"] = function(msg)
     if menu then menu:Show(); refreshMenu() end
     say(T("Swing timer settings are in the /chud menu."))
   elseif cmd == "swingwidth" or cmd == "swingheight" or cmd == "swingopacity" or cmd == "swinggap"
-      or cmd == "swingfont" or cmd == "swingbackalpha" or cmd == "casticonsize"
+      or cmd == "swingfont" or cmd == "swingbackalpha" or cmd == "swingslamdelay" or cmd == "casticonsize"
       or cmd == "castwidth" or cmd == "castheight" or cmd == "casttext" or cmd == "castopacity" then
     local n = tonumber(arg)
     if n then
@@ -9215,6 +9266,7 @@ SlashCmdList["WILDCHUD"] = function(msg)
       elseif cmd == "swinggap" then db.swingGap = math.max(0, math.min(20, math.floor(n + 0.5)))
       elseif cmd == "swingfont" then db.swingFont = math.max(6, math.min(24, math.floor(n + 0.5)))
       elseif cmd == "swingbackalpha" then db.swingBackAlpha = math.max(0, math.min(100, math.floor(n + 0.5)))
+      elseif cmd == "swingslamdelay" then db.swingSlamDelayMs = math.max(20, math.min(500, math.floor(n + 0.5)))
       elseif cmd == "casticonsize" then db.castIconSize = math.max(8, math.min(40, math.floor(n + 0.5)))
       elseif cmd == "castwidth" then db.castW = math.max(100, math.min(600, math.floor(n + 0.5)))
       elseif cmd == "castheight" then db.castH = math.max(10, math.min(40, math.floor(n + 0.5)))
@@ -9302,7 +9354,7 @@ SlashCmdList["WILDCHUD"] = function(msg)
     say(T(arg == "on" and "energy shows under the mana bar out of Cat Form, Bear Form included." or "energy shows in Cat Form only."))
   elseif C.forms and cmd == "shiftmarks" and (arg == "on" or arg == "off") then
     db.shiftMarks = arg == "on" or nil; update()
-    say(T(arg == "on" and "shift-cost marks on the mana bar: one per form you know, in its colour." or "shift-cost marks off."))
+    say(T(arg == "on" and "shift-cost marks on the mana bar: one per form you know, in its color." or "shift-cost marks off."))
   elseif cmd == "utility" and (arg == "on" or arg == "off") then
     hud.setUtilAll(arg == "on"); currentMode = nil; update()
     say(arg == "on" and T("utility row on: %s, in a row of their own."):format(T(C.UTIL_LINE or (C.UTIL_SAY .. " and the other situational spells")))

@@ -1,8 +1,8 @@
 # WildCHUD
 
-> **[Download WildCHUD 0.2.30 - Latest Stable](https://github.com/uncle-bone/CHUD/releases/download/v0.2.30/WildCHUD-0.2.30.zip)** ([release notes](https://github.com/uncle-bone/CHUD/releases/tag/v0.2.30))
+> **[Download WildCHUD 0.2.31 - Latest Stable](https://github.com/uncle-bone/CHUD/releases/download/v0.2.31/WildCHUD-0.2.31.zip)** ([release notes](https://github.com/uncle-bone/CHUD/releases/tag/v0.2.31))
 
-**Latest stable release: WildCHUD 0.2.30 for World of Warcraft Forever (interface 16001).** The package contains one install folder: `WildCHUD`. The swing timer and cast bars are native WildCHUD features now; they are not separate add-ons and they have no separate settings windows.
+**Latest stable release: WildCHUD 0.2.31 for World of Warcraft Forever (interface 16001).** The package contains one install folder: `WildCHUD`. The swing timer and cast bars are native WildCHUD features now; they are not separate add-ons and they have no separate settings windows.
 
 WildCHUD is a class HUD addon for WoW Forever, based on CHUD 0.1.15 by LimJahey1337. One movable display follows your spec: health and power bars, your spec's moves, your damage over time on the target, the procs your talents give, a utility row you can switch on, timers that keep running in combat, a native swing timer, native cast bars, a movable stance / aura bar, your class's buff reminders, and SpellActivationOverlay proc alerts built in. Supported classes: Priest, Hunter, Mage, Paladin, Warrior, Rogue, Shaman, Warlock and Druid.
 
@@ -12,7 +12,19 @@ Original CHUD code and art are (c) LimJahey1337, all rights reserved. See `WildC
 
 Install the `WildCHUD` folder from the ZIP into your `Interface/AddOns` folder. Do not install the ZIP file itself. Remove or disable any old separate `WeaponSwingTimer` or `PlayersCastbars` add-on folders, or you will get two timers and two cast bars.
 
-- [WildCHUD 0.2.30](https://github.com/uncle-bone/CHUD/releases/download/v0.2.30/WildCHUD-0.2.30.zip)
+- [WildCHUD 0.2.31](https://github.com/uncle-bone/CHUD/releases/download/v0.2.31/WildCHUD-0.2.31.zip)
+
+## What's new in 0.2.31
+
+- Reworked Edit mode snapping. Every element now snaps to the visible grid and to every other element: HUD pieces, bottom/top/utility rows, warning line, swing timer bars, cast bars, stance / aura bar and proc / debuff bar.
+- Middle-to-middle alignment now wins first, so elements line up evenly in the middle. Edge alignment and stacking work after it. The old overlap rejection that blocked snaps is removed.
+- Enlarged the snap pull range so elements catch the grid and each other from farther away.
+- Restored the snap grid on screen. The grid is drawn across the screen in Edit mode when Snap is on, with brighter center lines. Old saved Snap-off data is turned back on once after this update.
+- Fixed cast bar and swing timer bars missing from the snap targets.
+- Added Warrior swing timer markers from WeaponSwingTimer: Slam delay window at the end of the main-hand swing, Slam GCD spark 1.5 seconds before the swing, one-hand option, delay slider, marker color, and on/off switches. Find them in the /chud menu under **Warrior swing markers**.
+- Added cast bar channel tick markers from PlayersCastbars: tick lines for channeled spells, on/off switch and tick color. Find them in the /chud menu under **Cast markers**.
+- Changed "colour" to "color" in all menus, messages, comments and README text.
+- Live in-game test is still needed.
 
 ## What's new in 0.2.30
 
@@ -135,7 +147,7 @@ Open the menu with `/chud`, `/wildchud`, `/wchud`, or a left click on the new mi
 
 - Added a movable stance / aura bar:
   - It shows clickable icons for your class's stances, forms and auras: Warrior stances, Druid forms, Paladin auras and Hunter aspects. Any other class with shapeshift forms from the game's stance bar also gets it.
-  - The active stance, form, aura or aspect has a coloured ring. Forms you cannot use now are grey.
+  - The active stance, form, aura or aspect has a colored ring. Forms you cannot use now are grey.
   - Click an icon to switch. The buttons are secure, so clicking works in combat.
   - In Edit mode a blue **Stance / aura bar** box drags it. The **Hide** box next to it turns it off.
   - Turn it on or off with `/chud stance on|off` or the **Stance / aura bar** box in `/chud` (shown for classes that use it).

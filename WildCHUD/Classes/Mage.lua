@@ -26,7 +26,7 @@ C.LETTERS = { arcane = "a", fire = "f", frost = "r" }   -- each spec's letter in
 C.LEVELING = "frost"   -- the display before the first talent point
 C.LABEL_SAMPLE = "Counterspell"   -- a long name of the class's, for the name under the icons
 C.UTIL_SAY = "Counterspell, Blink, Frost Nova"   -- what "utility on" names
-C.COLOR = "69ccf0"   -- the chat line's name colour (the class colour)
+C.COLOR = "69ccf0"   -- the chat line's name color (the class color)
 
 -- Mage HUD 0.1.0 (2026-10-21 [C]), the first pass, his to revise. Built as a copy of Paladin HUD 0.1.8 (Warrior HUD
 -- 0.3.19's framework with the paladin's general fixes: charge buffs read by their own IDs, buffs with no timer,

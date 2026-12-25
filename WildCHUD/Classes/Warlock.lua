@@ -26,7 +26,7 @@ C.LETTERS = { affliction = "a", demonology = "d", destruction = "x" }   -- each 
 C.LEVELING = "affliction"   -- the display before the first talent point
 C.LABEL_SAMPLE = "Shadowburn"   -- a long name of the class's, for the name under the icons
 C.UTIL_SAY = "Death Coil, Howl of Terror, Shadow Ward"   -- what "utility on" names
-C.COLOR = "9482c9"   -- the chat line's name colour (the class colour)
+C.COLOR = "9482c9"   -- the chat line's name color (the class color)
 C.imbue = true   -- the core's optional imbue piece (Firestone and Spellstone are weapon imbues on Forever)
 
 -- WildCHUD 0.1.0 (2026-10-23 [B]), the warlock's first pass, his to revise. Every spell here is checked against

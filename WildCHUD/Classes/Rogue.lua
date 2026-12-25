@@ -26,7 +26,7 @@ C.LETTERS = { assassination = "a", combat = "c", subtlety = "s" }   -- each spec
 C.LEVELING = "assassination"   -- the display before the first talent point
 C.LABEL_SAMPLE = "Retaliation"   -- a long name of the class's, for the name under the icons
 C.UTIL_SAY = "Kick, Gouge"   -- what "utility on" names
-C.COLOR = "fff569"   -- the chat line's name colour (the class colour)
+C.COLOR = "fff569"   -- the chat line's name color (the class color)
 C.imbue = true   -- the core's optional imbue piece
 C.POWER = "Energy"   -- the class's power (edit mode's preview and its box)
 

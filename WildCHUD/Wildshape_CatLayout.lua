@@ -9,7 +9,7 @@
 -- tc: SetTexCoord's 8 numbers (UL, LL, UR, LR). mask: our mask laid on the piece's own
 -- quad (its tc maps the quad onto the mask). clip: the element's shared mask applies too.
 -- illum: the piece gets an ADD duplicate (same file and coords) lit by the flow: its alpha
--- is light + illumA * flow(phase) (Wildshape_Ref.Flow); colour `light.color`.
+-- is light + illumA * flow(phase) (Wildshape_Ref.Flow); color `light.color`.
 -- Texture objects: 138 textures (incl. ADD duplicates), 94 masks.
 WildCHUD_CatLayout = {
   version = 1,

@@ -37,6 +37,7 @@ function M.setup(hud, api)
     swingColorTarget = { 0.8, 0.1, 0.1, 1 },
     swingColorTargetOff = { 0.8, 0.1, 0.1, 1 },
     swingColorText = { 1, 1, 1, 1 },
+    swingColorSlam = { 0.9, 0.15, 0.05, 1 },
   }
 
   local function clamp(v, lo, hi, def)
@@ -101,9 +102,19 @@ function M.setup(hud, api)
   for i, def in ipairs(defs) do
     local row = newRow(f, def.label, def.colorKey)
     row.kind, row.label = def.kind, def.label
+    -- Warrior Slam delay window (end of swing) and GCD spark (1.5 s before swing).
+    row.slamBar = row.bar:CreateTexture(nil, "OVERLAY", nil, 3)
+    row.slamBar:SetColorTexture(0.9, 0.15, 0.05, 1)
+    row.slamBar:Hide()
+    row.slamGCD = row.bar:CreateTexture(nil, "OVERLAY", nil, 4)
+    row.slamGCD:SetTexture(MEDIA .. "Spark")
+    if row.slamGCD.SetBlendMode then pcall(row.slamGCD.SetBlendMode, row.slamGCD, "ADD") end
+    row.slamGCD:Hide()
     W.rows[i] = row
     W.byKind[def.kind] = row
   end
+  local _, pclass = UnitClass("player")
+  W.playerClass = plain and plain(pclass) or pclass
 
   local tf = CreateFrame("Frame", "WildCHUDTargetSwingBar", hud)
   tf:EnableMouse(false); tf:Hide()
@@ -208,11 +219,53 @@ function M.setup(hud, api)
     row.spark:Show()
   end
 
+  local function updateSlamMarkers(row, left, span)
+    local d = db()
+    if not d or row ~= W.rows[1] or W.playerClass ~= "WARRIOR" or type(span) ~= "number" or span <= 0 then
+      if row.slamBar then row.slamBar:Hide() end
+      if row.slamGCD then row.slamGCD:Hide() end
+      return
+    end
+    local oneHand = d.swingSlamOneHand == true
+    local twoHand = not (W.rows[2] and W.rows[2].speed)
+    local use = twoHand or oneHand
+    if d.swingSlamBar ~= false and use then
+      local delay = clamp(d.swingSlamDelayMs, 20, 500, 100) / 1000
+      local c = getColor("swingColorSlam")
+      row.slamBar:SetColorTexture(c[1], c[2], c[3], c[4] or 1)
+      row.slamBar:ClearAllPoints()
+      if d.swingFillEmpty ~= false then
+        row.slamBar:SetPoint("LEFT", row.bar, "LEFT", 0, 0)
+      else
+        row.slamBar:SetPoint("RIGHT", row.bar, "RIGHT", 0, 0)
+      end
+      row.slamBar:SetSize(math.max(2, delay / span * W.bw), W.bh)
+      row.slamBar:Show()
+    else
+      row.slamBar:Hide()
+    end
+    if d.swingSlamGCD ~= false and use and span > 1.5 then
+      local c = getColor("swingColorSlam")
+      row.slamGCD:SetVertexColor(c[1], c[2], c[3], c[4] or 1)
+      row.slamGCD:SetSize(16, W.bh)
+      local x
+      if d.swingFillEmpty ~= false then x = W.bw * (1.5 / span)
+      else x = W.bw * (1 - 1.5 / span) end
+      row.slamGCD:ClearAllPoints()
+      row.slamGCD:SetPoint("CENTER", row.bar, "LEFT", x, 0)
+      row.slamGCD:Show()
+    else
+      row.slamGCD:Hide()
+    end
+  end
+
   local function clearRow(row)
     row.live, row.ends, row.swing = nil, nil, nil
     row.bar:SetValue(0)
     row.text:SetText("")
     row.spark:Hide()
+    if row.slamBar then row.slamBar:Hide() end
+    if row.slamGCD then row.slamGCD:Hide() end
   end
 
   local function tickPlayer()
@@ -231,11 +284,14 @@ function M.setup(hud, api)
         row.bar:SetValue(v)
         row.text:SetText(left > 0 and string.format("%.1f", left) or "")
         placeSpark(row, v)
+        updateSlamMarkers(row, left, span)
         if left <= 0 then
           row.live = nil
           row.bar:SetValue(0)
           row.text:SetText("")
           row.spark:Hide()
+          if row.slamBar then row.slamBar:Hide() end
+          if row.slamGCD then row.slamGCD:Hide() end
         end
       end
     end
@@ -336,10 +392,13 @@ function M.setup(hud, api)
           row.bar:SetValue(v)
           row.text:SetText("1.2")
           placeSpark(row, v)
+          updateSlamMarkers(row, 1.2, 2.5)
         elseif not row.live then
           row.bar:SetValue(0)
           row.text:SetText("")
           row.spark:Hide()
+          if row.slamBar then row.slamBar:Hide() end
+          if row.slamGCD then row.slamGCD:Hide() end
         end
       end
     end

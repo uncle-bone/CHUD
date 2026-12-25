@@ -25,6 +25,26 @@ function M.setup(hud, api)
     castColorProtected = { 1, 0.5, 0, 1 },
     castColorPet = { 0.4, 0.8, 1, 1 },
     castColorText = { 1, 1, 1, 1 },
+    castColorTicks = { 1, 1, 1, 0.75 },
+  }
+  -- Channel tick markers (PlayersCastbars feature): interval count for common channeled spells.
+  local TICK_SPELLS = {
+    ["Mind Flay"] = 3,
+    ["Mind Sear"] = 5,
+    ["Arcane Missiles"] = 5,
+    ["Drain Life"] = 5,
+    ["Drain Soul"] = 5,
+    ["Health Funnel"] = 5,
+    ["Hellfire"] = 8,
+    ["Rain of Fire"] = 4,
+    ["Volley"] = 6,
+    ["Hurricane"] = 10,
+    ["Evocation"] = 4,
+    ["Penance"] = 3,
+    ["Hymn of Hope"] = 4,
+    ["Divine Hymn"] = 4,
+    ["Tranquility"] = 4,
+    ["Tranquillity"] = 4,
   }
 
   local function clamp(v, lo, hi, def)
@@ -117,6 +137,7 @@ function M.setup(hud, api)
     f.timeText = f.status:CreateFontString(nil, "OVERLAY")
     f.timeText:SetJustifyH("RIGHT")
     pcall(f.timeText.SetFont, f.timeText, fp, 12, "OUTLINE")
+    f.ticks = {}
 
     return { key = key, unit = unit, label = label, frameName = name, bar = f,
       rxKey = "cast" .. (key == "player" and "" or key:sub(1, 1):upper() .. key:sub(2)) .. "RX",
@@ -374,6 +395,40 @@ function M.setup(hud, api)
     end
   end
 
+  local function clearTicks(f)
+    if not f.ticks then return end
+    for _, t in ipairs(f.ticks) do t:Hide() end
+  end
+  local function drawTicks(f, n)
+    if not f.ticks then return end
+    if type(n) ~= "number" or n < 2 then clearTicks(f); return end
+    local c = getColor("castColorTicks")
+    local w = f.status:GetWidth()
+    if type(w) ~= "number" or w < 10 then w = f:GetWidth() or 220 end
+    for i = 1, n - 1 do
+      local t = f.ticks[i]
+      if not t then
+        t = f.status:CreateTexture(nil, "OVERLAY", nil, 8)
+        f.ticks[i] = t
+      end
+      t:SetColorTexture(c[1], c[2], c[3], c[4] or 0.75)
+      t:SetWidth(2)
+      t:ClearAllPoints()
+      t:SetPoint("TOP", f.status, "TOPLEFT", w * i / n, 0)
+      t:SetPoint("BOTTOM", f.status, "BOTTOMLEFT", w * i / n, 0)
+      t:Show()
+    end
+    for i = n, #f.ticks do f.ticks[i]:Hide() end
+  end
+  local function updateChannelTicks(f, cast)
+    local d = db()
+    if not d or d.castChannelTicks == false or not cast.channel then clearTicks(f); return end
+    local name = cast.name
+    if LOC.en then name = LOC.en(name) or name end
+    local n = TICK_SPELLS[name] or TICK_SPELLS[cast.name]
+    drawTicks(f, n)
+  end
+
   local function showCast(e, cast, dur)
     local f = e.bar
     local changed = false
@@ -385,6 +440,7 @@ function M.setup(hud, api)
     setCastColor(f, cast.channel, cast.notInt, e.unit, false)
     applyFill(f, dur, cast.channel)
     applyText(f, dur, e.unit)
+    updateChannelTicks(f, cast)
     local d = db()
     if d and d.castSparks ~= false then f.spark:Show() else f.spark:Hide() end
     return changed
@@ -397,6 +453,7 @@ function M.setup(hud, api)
     f.casting = nil
     f.dur, f.timerAt = nil, nil
     pcall(f.spark.Hide, f.spark)
+    clearTicks(f)
     return changed
   end
 
@@ -468,6 +525,7 @@ function M.setup(hud, api)
           setCastColor(f, false, false, e.unit, true)
           pcall(f.nameText.SetText, f.nameText, LOC.spell and LOC.spell(SAMPLE_SPELL) or SAMPLE_SPELL)
           placePreview(f, e)
+          if d.castChannelTicks ~= false then drawTicks(f, 4) else clearTicks(f) end
           pcall(f.icon.SetTexture, f.icon, 134400)
           if d.castSparks ~= false then f.spark:Show() else f.spark:Hide() end
           f:Show()
@@ -476,6 +534,7 @@ function M.setup(hud, api)
           f.dur, f.timerAt = nil, nil
           f:Hide()
           pcall(f.spark.Hide, f.spark)
+          clearTicks(f)
           pcall(f.shield.SetAlpha, f.shield, 0)
         end
       end
@@ -486,6 +545,7 @@ function M.setup(hud, api)
         e.bar.casting = nil
         e.bar.dur, e.bar.timerAt = nil, nil
         pcall(e.bar.spark.Hide, e.bar.spark)
+        clearTicks(e.bar)
       end
     end
   end
