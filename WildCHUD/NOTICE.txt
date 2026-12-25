@@ -34,5 +34,11 @@ Trademarks
   trademarks of Blizzard Entertainment, Inc. This add-on is not made, endorsed or supported by
   Blizzard Entertainment.
 
+WeaponSwingTimer 3.1.0 (bundled)
+  WeaponSwingTimer is (c) its authors LeftHandGlove, WatchYourSixx and Skad.
+  WildCHUD uses its swing timer with permission from the author. The unmodified
+  WeaponSwingTimer folder is included in the WildCHUD release ZIP, next to the
+  WildCHUD folder. Its own files keep their authors' notice and license terms.
+
 If a rights holder has any concern about anything in this add-on, contact the author through
 its CurseForge page and it will be changed or removed.

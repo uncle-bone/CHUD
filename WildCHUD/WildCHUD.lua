@@ -1,4 +1,4 @@
--- WildCHUD 0.2.20. One display that follows your class and your spec.
+-- WildCHUD 0.2.21. One display that follows your class and your spec.
 -- WildCHUD is an edited copy of CHUD 0.1.15. Original code and art: LimJahey1337; see NOTICE.txt.
 -- (c) 2026 LimJahey1337, all rights reserved (see NOTICE.txt).
 -- WildCHUD's core (2026-10-23 [B]): the framework every class HUD shares, cut out of Priest HUD 0.1.1 so that one fix
@@ -58,7 +58,7 @@
 --   (/wchud is short for /chud)
 
 local ADDON, ns = ...
-local VERSION = "0.2.20"
+local VERSION = "0.2.21"
 local _, CLASS = UnitClass("player")
 local C = ns and ns.classes and ns.classes[CLASS]   -- the class's file (Classes\*.lua): what its specs show
 if not C then return end
@@ -1301,27 +1301,6 @@ local function applyTheme(name)
     local rc, ec = theme.rimColor or { 0.42, 0.42, 0.45, 1 }, theme.edgeColor or { 0, 0, 0, 0.95 }
     b.rim:SetColorTexture(rc[1], rc[2], rc[3], rc[4]); b.edge:SetColorTexture(ec[1], ec[2], ec[3], ec[4])
     if theme.barGloss then b.gloss:SetTexture(theme.barGloss); b.gloss:Show() else b.gloss:Hide() end
-  end
-  if hud.swing and hud.swing.rows then   -- WildCHUD 0.2.15: the swing timer bars wear the theme too
-    for _, row in ipairs(hud.swing.rows) do
-      local b = row.bar
-      local stex = theme.comboAtlas or theme.barTex or "Interface\\TargetingFrame\\UI-StatusBar"
-      b:SetStatusBarTexture(stex)
-      b:SetStatusBarColor(row.color[1], row.color[2], row.color[3], 1)
-      b.back:ClearAllPoints()
-      if theme.backAtlas then
-        b.back:SetAtlas(theme.backAtlas); b.back:SetVertexColor(1, 1, 1, 1)
-        b.back:SetPoint("TOPLEFT", -1, 1); b.back:SetPoint("BOTTOMRIGHT", 1, -1)
-      else
-        local c = theme.barBack; b.back:SetColorTexture(c[1], c[2], c[3], c[4]); b.back:SetAllPoints()
-      end
-      if theme.frameAtlas then b.frame:SetAtlas(theme.frameAtlas); b.frame:Show() else b.frame:Hide() end
-      b.edge:SetShown(theme.barEdge and true or false)
-      b.rim:SetShown(theme.barEdge and true or false)
-      local rc, ec = theme.rimColor or { 0.42, 0.42, 0.45, 1 }, theme.edgeColor or { 0, 0, 0, 0.95 }
-      b.rim:SetColorTexture(rc[1], rc[2], rc[3], rc[4]); b.edge:SetColorTexture(ec[1], ec[2], ec[3], ec[4])
-      if theme.barGloss then b.gloss:SetTexture(theme.barGloss); b.gloss:Show() else b.gloss:Hide() end
-    end
   end
   if hud.stance and hud.stance.skin then hud.stance.skin(theme) end   -- WildCHUD 0.2.16: the stance / aura bar follows the theme
   if hud.castBar and hud.castBar.skin then hud.castBar.skin(theme) end   -- WildCHUD 0.2.18: the cast bar follows the theme
@@ -4888,167 +4867,58 @@ hud.sideUpdate = function(hasTarget)
 end
 
 ---------------------------------------------------------------------------------------------
--- Swing timer (WildCHUD 0.2.15): a movable timer for each weapon that can swing. Forever's
--- PLAYER_SWING event gives the real swing length (haste, resets and extra attacks included).
--- The bar runs on the client's own timer (SetTimerDuration) and its countdown on a duration
--- text binding, so no Lua runs per frame. Rows: Main Hand, Off Hand, Ranged (when a weapon
--- speed is reported). The frame sits in the HUD container and Edit mode's blue box drags it;
--- its offset from the HUD's top centre is saved in db.swingRX / db.swingRY.
+-- Swing timers (WildCHUD 0.2.21): WildCHUD's own swing timer is gone. The swing timer uses
+-- WeaponSwingTimer's player swing bar and shot bar (bundled with this release and used with
+-- the author's permission). Edit mode drags their blue boxes and snaps them like any other
+-- bar; the green box grows to hold them. Their places are saved in db.wstRX / db.wstRY
+-- (melee) and db.wstShotRX / db.wstShotRY (shot). Use /wst for WeaponSwingTimer's options.
 ---------------------------------------------------------------------------------------------
-hud.swing = {}
-hud.swing.setup = function()
-  local S = hud.swing
-  S.W, S.H, S.GAP, S.GRACE, S.SAMPLE = 300, 11, 2, 0.25, "1.2"
-  S.types = (Enum and Enum.PlayerSwingType) or { MainHand = 0, OffHand = 1, Ranged = 2 }
-  local order = { S.types.MainHand or 0, S.types.OffHand or 1, S.types.Ranged or 2 }
-  S.order = order
-  local f = CreateFrame("Frame", "WildCHUDSwingTimer", hud)
-  S.frame = f
-  f:SetSize(S.W, S.H)
-  f:Hide()
-  S.rows, S.byKind = {}, {}
-
-  local durOK = C_DurationUtil and C_DurationUtil.CreateDuration and Enum and Enum.StatusBarInterpolation and Enum.StatusBarTimerDirection
-  local formatter
-  if C_StringUtil and C_StringUtil.CreateNumericRuleFormatter and Enum and Enum.NumericRuleFormatRounding then
-    local ok, fm = pcall(function()
-      local x = C_StringUtil.CreateNumericRuleFormatter()
-      x:AddBreakpoint({ threshold = 0, step = 0.1, rounding = Enum.NumericRuleFormatRounding.Up, format = "%.1f" })
-      return x
-    end)
-    if ok then formatter = fm end
-  end
-
-  local defs = {
-    { kind = order[1], label = "Main Hand", color = { 1, 0.76, 0.28 } },
-    { kind = order[2], label = "Off Hand", color = { 0.68, 0.80, 1 } },
-    { kind = order[3], label = "Ranged", color = { 0.45, 0.92, 0.52 } },
+hud.wst = {}
+hud.wst.setup = function()
+  local W = hud.wst
+  W.list = {
+    { key = "wst", label = "Swing timer", frameName = "WeaponSwingTimerPlayerFrame", rxKey = "wstRX", ryKey = "wstRY", page = "player" },
+    { key = "wstShot", label = "Shot timer", frameName = "WeaponSwingTimerShootFrame", rxKey = "wstShotRX", ryKey = "wstShotRY", page = "hunter" },
   }
-  for i, def in ipairs(defs) do
-    local b = CreateFrame("StatusBar", nil, f)
-    b:SetSize(S.W, S.H)
-    b:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
-    b:SetStatusBarColor(def.color[1], def.color[2], def.color[3])
-    b:SetMinMaxValues(0, 1)
-    b:SetValue(0)
-    b.back = b:CreateTexture(nil, "BACKGROUND")
-    b.back:SetAllPoints()
-    b.back:SetColorTexture(0, 0, 0, 0.6)
-    b.edge = b:CreateTexture(nil, "BACKGROUND", nil, -2)
-    b.edge:SetPoint("TOPLEFT", -2, 2); b.edge:SetPoint("BOTTOMRIGHT", 2, -2)
-    b.edge:SetColorTexture(0, 0, 0, 0.95); b.edge:Hide()
-    b.rim = b:CreateTexture(nil, "BACKGROUND", nil, -1)
-    b.rim:SetPoint("TOPLEFT", -1, 1); b.rim:SetPoint("BOTTOMRIGHT", 1, -1)
-    b.rim:SetColorTexture(0.42, 0.42, 0.45, 1); b.rim:Hide()
-    b.gloss = b:CreateTexture(nil, "OVERLAY", nil, -8)
-    b.gloss:SetAllPoints(); b.gloss:Hide()
-    b.frame = b:CreateTexture(nil, "OVERLAY", nil, -7)
-    b.frame:SetPoint("TOPLEFT", -2, 2); b.frame:SetPoint("BOTTOMRIGHT", 2, -2)
-    b.frame:Hide()
-    b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    b.text:SetFontObject(_G.SystemFont_Tiny or GameFontHighlightSmall)
-    b.text:SetPoint("RIGHT", b, "RIGHT", -4, 0)
-    b.text:SetText("")
-    b.tag = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    b.tag:SetFontObject(_G.SystemFont_Tiny or GameFontHighlightSmall)
-    b.tag:SetPoint("LEFT", b, "LEFT", 4, 0)
-    b.tag:SetText(def.label)
-    b.tag:SetTextColor(1, 1, 1, 0.85)
-    local row = { kind = def.kind, label = def.label, color = def.color, bar = b, time = b.text }
-    if durOK and b.SetTimerDuration then
-      local ok, dur = pcall(C_DurationUtil.CreateDuration)
-      if ok then row.durObj = dur end
+  W.bottomY = nil
+
+  W.settings = function(page)
+    local P = WST_Profiles and WST_Character and WST_Profiles[WST_Character.profile]
+    return P and P[page]
+  end
+  W.enabled = function()
+    local a, b = W.settings("player"), W.settings("hunter")
+    if not a and not b then return false end
+    return (not a or a.enabled ~= false) or (not b or b.enabled ~= false)
+  end
+  W.setEnabled = function(on)
+    local a, b = W.settings("player"), W.settings("hunter")
+    if not a and not b then return false end
+    if a then a.enabled = on and true or false end
+    if b then b.enabled = on and true or false end
+    if W.update then W.update() end
+    return true
+  end
+  W.refresh = function()
+    for _, e in ipairs(W.list) do
+      local f = _G[e.frameName]
+      if f and f:IsShown() then f:Hide() end
     end
-    if row.durObj and formatter and C_DurationUtil.CreateDurationTextBinding then
-      local ok, bind = pcall(C_DurationUtil.CreateDurationTextBinding)
-      if ok and bind then
-        pcall(bind.SetFontString, bind, b.text)
-        pcall(bind.SetDuration, bind, row.durObj)
-        pcall(bind.SetFormatter, bind, formatter)
-        pcall(bind.SetZeroDurationText, bind, "")
-        pcall(bind.SetExpiredText, bind, "")
-        pcall(bind.SetEnabled, bind, false)
-        row.binding = bind
-      end
-    end
-    S.rows[i] = row
-    S.byKind[def.kind] = row
   end
 
-  local function tick()
-    local any, now = false, GetTime()
-    for _, row in ipairs(S.rows) do
-      if row.live and row.fallback and row.ends and row.swing then
-        any = true
-        local left = row.ends - now
-        if left < 0 then left = 0 end
-        row.bar:SetValue(1 - left / row.swing)
-        row.time:SetText(left > 0 and string.format("%.1f", math.ceil(left * 10 - 1e-6) / 10) or "")
-      end
-    end
-    if not any then f:SetScript("OnUpdate", nil) end
+  local function hideMover(e)
+    local m = e.mover
+    if m then m:Hide() end
+  end
+  W.hideMovers = function()
+    for _, e in ipairs(W.list) do hideMover(e) end
   end
 
-  local function clear(row)
-    row.live, row.ends, row.swing, row.fallback = nil, nil, nil, nil
-    if row.endTimer then row.endTimer:Cancel(); row.endTimer = nil end
-    if row.binding then row.binding:SetEnabled(false) end
-    row.time:SetText("")
-    if row.durObj then
-      row.durObj:SetTimeFromStart(GetTime() - 1, 1)
-      row.bar:SetTimerDuration(row.durObj, Enum.StatusBarInterpolation.Immediate, Enum.StatusBarTimerDirection.RemainingTime)
-    end
-    row.bar:SetValue(0)
-  end
-
-  local function start(row, dur)
-    if row.endTimer then row.endTimer:Cancel(); row.endTimer = nil end
-    row.sample, row.idle = nil, nil
-    local now = GetTime()
-    row.live, row.ends, row.swing = true, now + dur, dur
-    if row.durObj then
-      row.durObj:SetTimeFromStart(now, dur)
-      row.bar:SetTimerDuration(row.durObj, Enum.StatusBarInterpolation.Immediate, Enum.StatusBarTimerDirection.ElapsedTime)
-      if row.binding then row.binding:SetEnabled(true) end
-      row.fallback = nil
-    else
-      row.bar:SetValue(0)
-      row.time:SetText(string.format("%.1f", dur))
-      row.fallback = true
-      f:SetScript("OnUpdate", tick)
-    end
-    row.onEnd = row.onEnd or function()
-      row.endTimer = nil
-      if not row.live then return end
-      clear(row)
-      S.update()
-    end
-    row.endTimer = C_Timer.NewTimer(dur + S.GRACE, row.onEnd)
-  end
-
-  local function hideMover()
-    local m = S.mover
-    if m then m:Hide(); if m.hide then m.hide:Hide() end end
-  end
-
-  local function place(n)
-    local h = n * S.H + math.max(0, n - 1) * S.GAP
-    local rx, ry = S.rx, S.ry
-    if type(rx) ~= "number" then rx = 0 end
-    if type(ry) ~= "number" then ry = -((hud:GetHeight() or 182) + 8 + h / 2) end
-    local fw = hud.barsW or S.W
-    S.w, S.h = fw, h
-    S.rx, S.ry = rx, ry
-    f:SetSize(fw, h)
-    f:ClearAllPoints()
-    f:SetPoint("CENTER", hud, "TOP", rx, ry)
-  end
-
-  local function editFit()
-    local m = S.mover
+  local function editFit(e, f)
+    local m = e.mover
     if not m then
       m = CreateFrame("Frame", nil, f)
-      m:SetFrameLevel((hud:GetFrameLevel() or 0) + 42)
+      m:SetFrameLevel((f:GetFrameLevel() or 0) + 30)
       m.fill = m:CreateTexture(nil, "BACKGROUND"); m.fill:SetAllPoints()
       m.edges = {}
       for i = 1, 4 do m.edges[i] = m:CreateTexture(nil, "BORDER") end
@@ -5057,7 +4927,7 @@ hud.swing.setup = function()
       m.edges[3]:SetPoint("TOPLEFT"); m.edges[3]:SetPoint("BOTTOMLEFT"); m.edges[3]:SetWidth(1)
       m.edges[4]:SetPoint("TOPRIGHT"); m.edges[4]:SetPoint("BOTTOMRIGHT"); m.edges[4]:SetWidth(1)
       m.name = m:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-      LOC.fix(m.name, "Swing timer")
+      LOC.fix(m.name, e.label)
       m.name:SetJustifyH("CENTER")
       function m.paint(held)
         local r, g, b = 0.25, 0.6, 1
@@ -5071,17 +4941,17 @@ hud.swing.setup = function()
       m:SetScript("OnMouseDown", function(self, btn)
         if btn ~= "LeftButton" or not (hud.edit and hud.edit.on) then return end
         local x, y = GetCursorPosition()
-        self.from = { x, y, S.rx or 0, S.ry or 0 }
+        self.from = { x, y, e.rx or 0, e.ry or 0 }
         self.paint(true)
         self:SetScript("OnUpdate", function()
           local fr = self.from
           if not fr then return end
           local cx, cy = GetCursorPosition()
-          local sc = f:GetEffectiveScale() or 1
+          local sc = hud:GetEffectiveScale() or 1
           local rx, ry = fr[3] + (cx - fr[1]) / sc, fr[4] + (cy - fr[2]) / sc
-          if hud.edit and hud.edit.align then rx, ry = hud.edit.align(rx, ry, f:GetWidth(), f:GetHeight(), f) end
-          db.swingRX, db.swingRY = math.floor(rx + 0.5), math.floor(ry + 0.5)
-          S.update()
+          if hud.edit and hud.edit.align then rx, ry = hud.edit.align(rx, ry, e.w or 300, e.h or 12, f) end
+          db[e.rxKey], db[e.ryKey] = math.floor(rx + 0.5), math.floor(ry + 0.5)
+          W.update()
         end)
       end)
       m:SetScript("OnMouseUp", function(self)
@@ -5089,150 +4959,94 @@ hud.swing.setup = function()
         self:SetScript("OnUpdate", nil)
         self.from = nil
         self.paint(false)
-        S.update()
+        W.update()
       end)
-      m.hide = CreateFrame("CheckButton", nil, f, "UICheckButtonTemplate")
-      m.hide:SetSize(22, 22)
-      m.hide:SetFrameLevel((hud:GetFrameLevel() or 0) + 43)
-      m.hide.label = m.hide:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-      m.hide.label:SetPoint("LEFT", m.hide, "RIGHT", 24, 1)
-      LOC.fix(m.hide.label, "Hide")
-      hud.edit.gripButton(m, m):SetPoint("LEFT", m.hide, "RIGHT", 2, 0)
-      m.hide:SetScript("OnClick", function(self)
-        db.swing = not (self:GetChecked() and true or false)
-        S.update()
-        if hud.edit and hud.edit.fit then hud.edit.fit() end
-        if hud.refreshMenuNow then hud.refreshMenuNow() end
-      end)
-      S.mover = m
+      local g = hud.edit.gripButton(m, m)
+      g:SetPoint("LEFT", f, "RIGHT", 8, 0)
+      e.mover = m
     end
     m:ClearAllPoints()
     m:SetPoint("TOPLEFT", f, "TOPLEFT", -6, 6)
     m:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 6, -6)
     m.name:ClearAllPoints()
     m.name:SetPoint("BOTTOM", f, "TOP", 0, 4)
-    m.hide:ClearAllPoints()
-    m.hide:SetPoint("BOTTOMLEFT", f, "TOPRIGHT", 4, -4)
-    m.hide:SetChecked(db and db.swing == false)
-    m:Show(); m.hide:Show()
+    m:Show()
   end
 
-  -- WildCHUD 0.2.18: Main Hand, Off Hand and Ranged each switch on or off on their own.
-  S.onKind = function(kind)
-    if not db then return true end
-    if kind == S.order[1] then return db.swingMain ~= false end
-    if kind == S.order[2] then return db.swingOff ~= false end
-    return db.swingRanged ~= false
+  local function hookFrame(e, f)
+    if e.hooked then return end
+    e.hooked = true
+    f:HookScript("OnShow", function() C_Timer.After(0, function() if W.update then W.update() end end) end)
+    f:HookScript("OnHide", function() hideMover(e) end)
   end
 
-  S.update = function()
+  W.update = function()
     if not db then return end
     local edit = hud.edit and hud.edit.on
-    local play = db.swing ~= false
-    S.rx = type(db.swingRX) == "number" and db.swingRX or nil
-    S.ry = type(db.swingRY) == "number" and db.swingRY or nil
-    if not play and not edit then
-      for _, row in ipairs(S.rows) do
-        if row.live or row.sample or row.idle then clear(row) end
-        row.sample, row.idle = nil, nil
-        row.bar:Hide()
-      end
-      f:Hide(); hideMover()
-      return
-    end
-    if edit then
-      for _, row in ipairs(S.rows) do if row.live then clear(row) end end
-    end
-    local combat = hud.inCombat or (InCombatLockdown and InCombatLockdown()) or false
-    local list = {}
-    for i, kind in ipairs(S.order) do
-      local row = S.byKind[kind]
-      if row and S.onKind(kind) then
-        local show
-        if edit then show = (i == 1) or row.live or row.speed ~= nil
-        elseif play then show = row.live ~= nil or (combat and row.speed ~= nil) end
-        if show then list[#list + 1] = row end
-      end
-    end
-    for i, row in ipairs(list) do
-      local b = row.bar
-      b:ClearAllPoints()
-      b:SetPoint("TOPLEFT", f, "TOPLEFT", 0, -(i - 1) * (S.H + S.GAP))
-      b:Show()
-      if edit then
-        if not row.sample then
-          clear(row)
-          row.sample = true
-          b:SetValue(1)
-          row.time:SetText(S.SAMPLE)
+    local base = -(hud:GetHeight() or 182) - 8
+    local lastBottom = nil
+    local hs = (hud.GetEffectiveScale and hud:GetEffectiveScale()) or 1
+    local us = (UIParent and UIParent.GetEffectiveScale and UIParent:GetEffectiveScale()) or 1
+    for _, e in ipairs(W.list) do
+      local f = _G[e.frameName]
+      e.frame = f
+      if f then
+        hookFrame(e, f)
+        f:EnableMouse(false)
+        f:SetScript("OnDragStart", nil)
+        f:SetScript("OnDragStop", nil)
+        local want = hs / us
+        if math.abs((f:GetScale() or 1) - want) > 0.001 then pcall(function() f:SetScale(want) end) end
+        local s = W.settings(e.page)
+        if s and s.is_locked == false then s.is_locked = true end
+        if s and s.enabled == false then f:Hide() end
+        if f:IsShown() then
+          local h = f:GetHeight() or 12
+          local w = f:GetWidth() or 300
+          local rx = type(db[e.rxKey]) == "number" and db[e.rxKey] or nil
+          local ry = type(db[e.ryKey]) == "number" and db[e.ryKey] or nil
+          if type(rx) ~= "number" then rx = 0 end
+          if type(ry) ~= "number" then
+            local top = lastBottom or base
+            ry = top - 8 - h / 2
+          end
+          e.rx, e.ry, e.w, e.h = rx, ry, w, h
+          f:ClearAllPoints()
+          f:SetPoint("CENTER", hud, "TOP", rx, ry)
+          lastBottom = ry - h / 2
+          e.shown = true
+          if edit then
+            editFit(e, f)
+            local sig = tostring(rx) .. ":" .. tostring(ry) .. ":" .. tostring(w) .. ":" .. tostring(h)
+            if sig ~= e.boxSig then
+              e.boxSig = sig
+              if hud.edit and hud.edit.fit then hud.edit.fit() end
+            end
+          else
+            hideMover(e)
+            e.boxSig = nil
+          end
+        else
+          e.shown = false
+          hideMover(e)
+          e.boxSig = nil
         end
-      elseif not row.live then
-        if row.sample then row.sample = nil; clear(row) end
-        if not row.idle then clear(row); row.idle = true end
       else
-        row.idle = nil
+        e.shown = false
+        hideMover(e)
       end
     end
-    for _, row in ipairs(S.rows) do
-      local keep = false
-      for _, r in ipairs(list) do if r == row then keep = true; break end end
-      if not keep then
-        row.bar:Hide()
-        if row.live then clear(row) end
-        if row.sample or row.idle then row.sample, row.idle = nil, nil; clear(row) end
-      end
-    end
-    if #list == 0 then f:Hide(); hideMover(); return end
-    place(#list)
-    f:Show()
-    if edit then
-      editFit()
-      if hud.edit and hud.edit.fit then hud.edit.fit() end
-    else
-      hideMover()
-    end
+    W.bottomY = lastBottom
   end
 
-  hud.swingUpdate = S.update
-  hud.swingOnEvent = function(dur, kind)
-    local d, k = plain(dur), plain(kind)
-    if type(d) ~= "number" or d <= 0 or d ~= d or d == math.huge then return end
-    if type(k) ~= "number" then return end
-    local row = S.byKind[k]
-    if not row or not db or not db.shown or db.swing == false then return end
-    if hud.edit and hud.edit.on then return end
-    if row.speed == nil then row.speed = d end
-    start(row, d)
-    S.update()
+  W.bottom = function()
+    return W.bottomY
   end
-  hud.swingRefresh = function(restart)
-    if type(UnitAttackSpeed) ~= "function" then return end
-    local ok, mh, oh, ranged = pcall(UnitAttackSpeed, "player")
-    if not ok then return end
-    local function put(kind, v)
-      v = plain(v)
-      if type(v) == "number" and v > 0 and v == v and v < math.huge then
-        local row = S.byKind[kind]
-        if row then row.speed = v end
-      end
-    end
-    put(S.order[1], mh); put(S.order[2], oh); put(S.order[3], ranged)
-    if restart then
-      for _, row in ipairs(S.rows) do
-        if row.live and row.speed and not (hud.edit and hud.edit.on) then start(row, row.speed) end
-      end
-    end
-    S.update()
-  end
-  hud.swingDead = function()
-    local any = false
-    for _, row in ipairs(S.rows) do
-      if row.live then clear(row); any = true end
-    end
-    if any then S.update() end
-  end
+
+  hud.wstUpdate = W.update
+  W.update()
 end
-hud.swing.setup()
+hud.wst.setup()
 
 ---------------------------------------------------------------------------------------------
 -- Stance / aura bar (WildCHUD 0.2.16): a movable row of clickable icons for the forms the
@@ -5506,13 +5320,10 @@ hud.stance.setup = function()
     local rx, ry = S.rx, S.ry
     if type(rx) ~= "number" then rx = 0; S.rx = rx end
     if type(ry) ~= "number" then
-      -- WildCHUD 0.2.19: sit under the swing timer, or under the HUD, inside the green box
-      local sw = hud.swing
+      -- WildCHUD 0.2.21: sit under the swing timer or the HUD, inside the green box
       local base = -(hud:GetHeight() or 182) - 8
-      if sw and db.swing ~= false and sw.frame and sw.frame:IsShown() then
-        local sry = type(sw.ry) == "number" and sw.ry or (base - (sw.h or 11) / 2)
-        base = sry - (sw.h or 11) / 2
-      end
+      local wb = hud.wst and hud.wst.bottom and hud.wst.bottom()
+      if wb then base = wb end
       ry = base - 8 - h / 2; S.ry = ry
     end
     S.w = n * S.SIZE + math.max(0, n - 1) * S.GAP
@@ -5753,12 +5564,8 @@ hud.castBar.setup = function()
     local rx, ry = S.rx, S.ry
     if type(rx) ~= "number" then rx = 0 end
     if type(ry) ~= "number" then
-      -- WildCHUD 0.2.19: sit under the stance bar, swing timer or HUD, inside the green box
-      local base, st, sw = -(hud:GetHeight() or 182) - 8, hud.stance, hud.swing
-      if sw and db.swing ~= false and sw.frame and sw.frame:IsShown() then
-        local sry = type(sw.ry) == "number" and sw.ry or (base - (sw.h or 11) / 2)
-        base = sry - (sw.h or 11) / 2
-      end
+      -- WildCHUD 0.2.21: sit under the stance bar or HUD, inside the green box
+      local base, st = -(hud:GetHeight() or 182) - 8, hud.stance
       if st and db.stance ~= false and st.frame and st.frame:IsShown() and type(st.ry) == "number" then
         base = st.ry - (st.h or 36) / 2
       end
@@ -5999,7 +5806,7 @@ local function update()
   hud.mirApply()     -- a heal over time's own-or-target choice follows the target
   hud.cc.update(mode)   -- 0.1.3: Clearcasting's brackets
   if hud.sideUpdate then hud.sideUpdate(hasTarget) end   -- personal: extra bar for procs and passive target debuffs
-  if hud.swingUpdate then hud.swingUpdate() end   -- WildCHUD 0.2.15: the movable swing timer
+  if hud.wstUpdate then hud.wstUpdate() end   -- WildCHUD 0.2.21: WeaponSwingTimer's swing timer
   if hud.stanceUpdate then hud.stanceUpdate() end   -- WildCHUD 0.2.16: the movable stance / aura bar
   if hud.castBarUpdate then hud.castBarUpdate() end   -- WildCHUD 0.2.18: the movable cast bar
 
@@ -6127,7 +5934,7 @@ function hud.iconKey(d) return d and (d.name or d.short) end
 function E.migrate()
   if not db then return end
   db.order, db.layout, db.free, db.editUnlock = nil, nil, nil, nil
-  if db.editSnap == false then db.editSnap = nil end   -- WildCHUD 0.2.17: the old grid Snap off means near-bar snap on
+  db.swing, db.swingRX, db.swingRY, db.swingMain, db.swingOff, db.swingRanged = nil, nil, nil, nil, nil, nil   -- 0.2.21: old swing timer settings
   -- Personal addition: old off-screen floating icons are gone; show the icons in their rows again.
   if type(db.sockets) == "table" then
     for _, S in pairs(db.sockets) do
@@ -6713,6 +6520,14 @@ end
 function E.snap(v)
   return math.floor(v + 0.5)
 end
+-- WildCHUD 0.2.21: the old grid steps for the container drag (grid lines show every other step).
+function E.gridSnap(v)
+  if db and db.editSnap ~= false then
+    local g = E.GRID or 8
+    return math.floor(v / g + 0.5) * g
+  end
+  return E.snap(v)
+end
 -- A frame's box in edit units from the HUD's top centre (x right, y up).
 function E.rectOfFrame(fr)
   if not fr then return nil end
@@ -6727,38 +6542,100 @@ function E.rectOfFrame(fr)
   local y = (cy * fs - hy * hs) / hs + (hud:GetHeight() or 182) / 2
   return { cx = x, cy = y, l = x - w / 2, r = x + w / 2, b = y - h / 2, t = y + h / 2 }
 end
--- Line a dragged box up with any other shown bar when its edge or middle is close to it.
-function E.align(cx, cy, w, h, own)
-  if db and db.editSnap == false then return cx, cy end
-  local near = 8
-  local cand = {}
-  local function add(fr)
-    if not fr or fr == own or not fr:IsShown() then return end
+-- WildCHUD 0.2.21: the real visible box of a piece, in HUD units from the HUD's top centre.
+-- Rows use their visible icons and the bars use the visible HUD bars, not the padded edit boxes.
+function E.pieceRect(piece, mover)
+  local function join(u, fr)
+    if not fr or not fr:IsShown() then return u end
     local r = E.rectOfFrame(fr)
-    if r then cand[#cand + 1] = r end
+    if not r then return u end
+    if not u then
+      return { l = r.l, r = r.r, b = r.b, t = r.t, cx = r.cx, cy = r.cy }
+    end
+    u.l = math.min(u.l, r.l); u.r = math.max(u.r, r.r)
+    u.b = math.min(u.b, r.b); u.t = math.max(u.t, r.t)
+    u.cx = (u.l + u.r) / 2; u.cy = (u.b + u.t) / 2
+    return u
+  end
+  local u
+  if piece == "bars" then
+    for _, fr in ipairs({ hpBar, bar, comboBar, manaBar, hud.energyBar }) do u = join(u, fr) end
+  elseif piece == "top" or piece == "util" or piece == "bottom" then
+    local list = E.rowFrames(piece)
+    local n = piece == "top" and #activeSlots or piece == "util" and #activeUtil or #activeRow
+    for i = 1, n do
+      local s = list[i]
+      if s and s:IsShown() and not hud.iconFloat(s.def) then u = join(u, s) end
+    end
+  end
+  if not u and mover and mover:IsShown() then u = E.rectOfFrame(mover) end
+  return u
+end
+
+-- Every other shown bar or row a dragged box can snap to.
+function E.candidateRects(ownFrame, ownPiece)
+  local out = {}
+  local function add(fr, piece)
+    if not fr or fr == ownFrame or not fr:IsShown() then return end
+    local r = piece and E.pieceRect(piece, fr) or E.rectOfFrame(fr)
+    if r then out[#out + 1] = r end
   end
   for _, p in ipairs(E.PIECES) do
-    local m = E.movers and E.movers[p[1]]
-    if m and m:IsShown() then add(m) end
+    local key = p[1]
+    if key ~= ownPiece then
+      local m = E.movers and E.movers[key]
+      if m and m:IsShown() then add(m, key) end
+    end
   end
   if hud.sideFrame and hud.sideFrame:IsShown() then add(hud.sideFrame) end
-  if hud.swing and hud.swing.frame and hud.swing.frame:IsShown() and hud.swing.w then add(hud.swing.frame) end
   if hud.stance and hud.stance.frame and hud.stance.frame:IsShown() and hud.stance.w then add(hud.stance.frame) end
   if hud.castBar and hud.castBar.frame and hud.castBar.frame:IsShown() and hud.castBar.rx then add(hud.castBar.frame) end
-  local l, r, b, t = cx - w / 2, cx + w / 2, cy - h / 2, cy + h / 2
-  local dx, dy
-  local function best(d, cur) return math.abs(d) <= near and (not cur or math.abs(d) < math.abs(cur)) end
-  for _, c in ipairs(cand) do
-    for _, v in ipairs({ { l, c.l }, { l, c.r }, { l, c.cx }, { r, c.l }, { r, c.r }, { r, c.cx }, { cx, c.l }, { cx, c.r }, { cx, c.cx } }) do
-      local d = v[2] - v[1]
-      if best(d, dx) then dx = d end
-    end
-    for _, v in ipairs({ { b, c.b }, { b, c.t }, { b, c.cy }, { t, c.b }, { t, c.t }, { t, c.cy }, { cy, c.b }, { cy, c.t }, { cy, c.cy } }) do
-      local d = v[2] - v[1]
-      if best(d, dy) then dy = d end
+  if hud.wst and hud.wst.list then
+    for _, e in ipairs(hud.wst.list) do
+      if e.frame and e.frame:IsShown() then add(e.frame) end
     end
   end
-  return cx + (dx or 0), cy + (dy or 0)
+  return out
+end
+
+-- Line a dragged box up with any other shown bar when its edge or middle is close to it.
+-- It lines edges up, or stacks the box directly above or below another bar. A snap that would
+-- make two boxes overlap is skipped, so snapped bars never sit on top of each other.
+function E.align(cx, cy, w, h, ownFrame, ownPiece)
+  if db and db.editSnap == false then return cx, cy end
+  local near = 10
+  local cand = E.candidateRects(ownFrame, ownPiece)
+  if #cand == 0 then return cx, cy end
+  local l0, r0, b0, t0 = cx - w / 2, cx + w / 2, cy - h / 2, cy + h / 2
+  local function overlaps(l, r, b, t)
+    for _, c in ipairs(cand) do
+      if l < c.r - 0.05 and r > c.l + 0.05 and b < c.t - 0.05 and t > c.b + 0.05 then return true end
+    end
+    return false
+  end
+  local xs, ys = { 0 }, { 0 }
+  local function addx(d) if math.abs(d) <= near then xs[#xs + 1] = d end end
+  local function addy(d) if math.abs(d) <= near then ys[#ys + 1] = d end end
+  for _, c in ipairs(cand) do
+    addx(c.l - l0); addx(c.cx - cx); addx(c.r - r0)
+    addx(c.r - l0); addx(c.l - r0)
+    addy(c.t - t0); addy(c.cy - cy); addy(c.b - b0)
+    addy(c.t - b0); addy(c.b - t0)
+  end
+  local bestD, bx, by = math.huge, 0, 0
+  for _, dx in ipairs(xs) do
+    for _, dy in ipairs(ys) do
+      if dx ~= 0 or dy ~= 0 then
+        local d = math.abs(dx) + math.abs(dy)
+        if d < bestD then
+          local l, r, b, t = l0 + dx, r0 + dx, b0 + dy, t0 + dy
+          if not overlaps(l, r, b, t) then bestD, bx, by = d, dx, dy end
+        end
+      end
+    end
+  end
+  if bestD == math.huge then return cx, cy end
+  return cx + bx, cy + by
 end
 
 -- The container: the HUD's own spot (hud.spot: this form's, or the shared db.x / db.y), which every socket hangs off. The frame itself sits at the spot
@@ -6774,7 +6651,7 @@ function hud.storeDragged()
   local x, y = hx - ux * k - bx, hy - uy * k - by
   -- in edit mode the drop snaps to the grid
   local S = E.mine("sockets")
-  if E.on then E.setSpot(E.snap(x), E.snap(y))
+  if E.on then E.setSpot(E.gridSnap(x), E.gridSnap(y))
   elseif S and S.spot then E.setSpot(math.floor(x + 0.5), math.floor(y + 0.5))
   else db.x, db.y = math.floor(x + 0.5), math.floor(y + 0.5) end
   applyPosition()
@@ -6827,9 +6704,9 @@ function E.snapFloatPiece(piece)
   local S = E.mine("sockets")
   local f = S and S.pfloat and S.pfloat[piece]
   if not (m and m:IsShown() and f) then return end
-  local r = E.rectOfFrame(m)
+  local r = E.pieceRect(piece, m)
   if not r then return end
-  local nx, ny = E.align(r.cx, r.cy, r.r - r.l, r.t - r.b, m)
+  local nx, ny = E.align(r.cx, r.cy, r.r - r.l, r.t - r.b, m, piece)
   local dx, dy = nx - r.cx, ny - r.cy
   if math.abs(dx) < 0.01 and math.abs(dy) < 0.01 then return end
   f[1] = f[1] + dx; f[2] = f[2] + dy
@@ -7047,9 +6924,19 @@ function E.grabPiece(piece)
     if not h then return end
     local cx, cy = E.cursor()
     if not E.drag and math.abs(cx - h.x) + math.abs(cy - h.y) <= 4 then return end
-    E.drag = { piece = piece, dx = cx - h.x, dy = cy - h.y }
-    m.paint(true)
+    if not E.drag then E.drag = { piece = piece }; m.paint(true) end
+    E.drag.dx, E.drag.dy = cx - h.x, cy - h.y
     hud.applyLayout()
+    local r = E.pieceRect(piece, m)
+    if r then
+      local nx, ny = E.align(r.cx, r.cy, r.r - r.l, r.t - r.b, m, piece)
+      local sx, sy = nx - r.cx, ny - r.cy
+      if math.abs(sx) > 0.01 or math.abs(sy) > 0.01 then
+        E.drag.dx = E.drag.dx + sx
+        E.drag.dy = E.drag.dy + sy
+        hud.applyLayout()
+      end
+    end
   end)
 end
 
@@ -7114,12 +7001,16 @@ function E.box()
     top = math.max(top, hud.sideRY + sh / 2 + 6)
     b = math.min(b, hud.sideRY - sh / 2 - 6)
   end
-  if hud.swing and hud.swing.frame and hud.swing.frame:IsShown() and type(hud.swing.rx) == "number" and type(hud.swing.ry) == "number" then
-    local sw, sh = hud.swing.w or 300, hud.swing.h or 12
-    l = math.min(l, hud.swing.rx - sw / 2 - 6)
-    r = math.max(r, hud.swing.rx + sw / 2 + 6)
-    top = math.max(top, hud.swing.ry + sh / 2 + 6)
-    b = math.min(b, hud.swing.ry - sh / 2 - 6)
+  if hud.wst and hud.wst.list then
+    for _, e in ipairs(hud.wst.list) do
+      if e.shown and e.frame and e.frame:IsShown() and type(e.rx) == "number" and type(e.ry) == "number" then
+        local sw, sh = e.w or 300, e.h or 12
+        l = math.min(l, e.rx - sw / 2 - 6)
+        r = math.max(r, e.rx + sw / 2 + 6)
+        top = math.max(top, e.ry + sh / 2 + 6)
+        b = math.min(b, e.ry - sh / 2 - 6)
+      end
+    end
   end
   if hud.stance and hud.stance.frame and hud.stance.frame:IsShown() and type(hud.stance.rx) == "number" and type(hud.stance.ry) == "number" then
     local sw, sh = hud.stance.w or 36, hud.stance.h or 36
@@ -7206,7 +7097,7 @@ function E.grip()
     self.from = nil
     self.paint(false)
     local px, py = hud.spot()
-    E.setSpot(E.snap(px), E.snap(py))
+    E.setSpot(E.gridSnap(px), E.gridSnap(py))
     hud.applyLayout(); E.drawGrid()
   end)
   E.allGrip = g
@@ -7370,10 +7261,50 @@ function E.paintHidden()
 end
 
 -- Faint grid lines while editing with Snap on, every other GRID step (the steps between are still snapped to),
--- centred on the screen; the two centre lines a little brighter.
--- WildCHUD 0.2.17: no grid. Bars only line up with each other when dragged near.
+-- centred on the screen; the two centre lines a little brighter. WildCHUD 0.2.21: the grid is back.
 function E.drawGrid()
-  if E.gridFrame then E.gridFrame:Hide() end
+  if not E.on or not db or db.editSnap == false then
+    if E.gridFrame then E.gridFrame:Hide() end
+    return
+  end
+  local g = E.gridFrame
+  if not g then
+    g = CreateFrame("Frame", "WildCHUDEditGrid", UIParent)
+    g:SetFrameStrata("LOW")
+    g:EnableMouse(false)
+    g.lines = {}
+    E.gridFrame = g
+  end
+  g:ClearAllPoints()
+  g:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 0, 0)
+  g:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", 0, 0)
+  g:Show()
+  local W = UIParent:GetWidth() or 1920
+  local H = UIParent:GetHeight() or 1080
+  local step = (E.GRID or 8) * 2
+  local cx, cy = W / 2, H / 2
+  local texs, n = g.lines, 0
+  local function line(x1, y1, x2, y2, r, gg, b, a)
+    n = n + 1
+    local t = texs[n]
+    if not t then t = g:CreateTexture(nil, "BACKGROUND"); texs[n] = t end
+    t:ClearAllPoints()
+    t:SetColorTexture(r, gg, b, a)
+    t:SetPoint("BOTTOMLEFT", g, "BOTTOMLEFT", x1, y1)
+    if x1 == x2 then t:SetSize(1, y2 - y1) else t:SetSize(x2 - x1, 1) end
+    t:Show()
+  end
+  local nx = math.ceil((W / 2) / step)
+  for i = -nx, nx do
+    local x = math.floor(cx + i * step + 0.5)
+    if i == 0 then line(x, 0, x, H, 0.8, 0.9, 1, 0.35) else line(x, 0, x, H, 0.8, 0.9, 1, 0.12) end
+  end
+  local ny = math.ceil((H / 2) / step)
+  for i = -ny, ny do
+    local y = math.floor(cy + i * step + 0.5)
+    if i == 0 then line(0, y, W, y, 0.8, 0.9, 1, 0.35) else line(0, y, W, y, 0.8, 0.9, 1, 0.12) end
+  end
+  for i = n + 1, #texs do texs[i]:Hide() end
 end
 
 -- Right-click an icon while editing: take it off the bars for good. A custom tracked icon leaves the
@@ -7483,7 +7414,7 @@ function E.bar()
     db.formShown[E.form] = v and true or false
     currentMode = nil; update()
   end)
-  t.snap = box("Snap", t.shown.label, 12, 0, function(v) db.editSnap = v and true or nil; E.drawGrid() end)
+  t.snap = box("Snap", t.shown.label, 12, 0, function(v) db.editSnap = v and nil or false; E.drawGrid() end)
   t.reset = CreateFrame("Button", nil, t, "UIPanelButtonTemplate")
   -- 2.4.0: moved here from the menu's Layout tab (a layout tool belongs with the layout editor).
   t.copyAll = CreateFrame("Button", nil, t, "UIPanelButtonTemplate")
@@ -8086,9 +8017,10 @@ function E.stop()
   if E.allGrip and E.allGrip.from then   -- closed mid-drag (combat): keep the spot, on the grid
     E.allGrip:SetScript("OnUpdate", nil); E.allGrip.from = nil; E.allGrip.paint(false)
     local px, py = hud.spot()
-    E.setSpot(E.snap(px), E.snap(py))
+    E.setSpot(E.gridSnap(px), E.gridSnap(py))
   end
   E.held, E.drag, E.dragIcon = nil, nil, nil
+  if hud.wst and hud.wst.hideMovers then hud.wst.hideMovers() end
   if E.allGrip then E.allGrip:Hide() end
   if E.tool then E.tool:Hide() end
   if E.addFrame then E.addFrame:Hide() end
@@ -8884,11 +8816,7 @@ local function buildMenu()
   if not C.NO_UTIL then m.util = check("Show Utility Row", function(v) quietly("utility " .. (v and "on" or "off")) end) end
   -- Personal addition: the extra proc and passive-debuff bar (the same /chud side)
   m.side = check("Proc and debuff bar", function(v) quietly("side " .. (v and "on" or "off")) end)
-  m.swing = check("Swing timer", function(v) quietly("swing " .. (v and "on" or "off")) end)   -- WildCHUD 0.2.15
-  -- WildCHUD 0.2.18: each swing timer row switches on or off on its own
-  m.swingMain = check("Swing timer: Main Hand", function(v) quietly("swing main " .. (v and "on" or "off")) end)
-  m.swingOff = check("Swing timer: Off Hand", function(v) quietly("swing off " .. (v and "on" or "off")) end)
-  m.swingRanged = check("Swing timer: Ranged", function(v) quietly("swing ranged " .. (v and "on" or "off")) end)
+  m.swing = check("Swing timer", function(v) quietly("swing " .. (v and "on" or "off")) end)   -- WildCHUD 0.2.21: WeaponSwingTimer's swing timer
   m.castBar = check("Cast bar", function(v) quietly("castbar " .. (v and "on" or "off")) end)   -- WildCHUD 0.2.18
   if hud.stance and hud.stance.supported and hud.stance.supported() then   -- WildCHUD 0.2.16
     m.stance = check("Stance / aura bar", function(v) quietly("stance " .. (v and "on" or "off")) end)
@@ -9119,10 +9047,7 @@ refreshMenu = function()
   if menu.shiftMarks then menu.shiftMarks:SetChecked(db.shiftMarks and true or false) end
   if menu.util then menu.util:SetChecked(hud.utilAll()) end
   if menu.side then menu.side:SetChecked(db.side ~= false) end
-  if menu.swing then menu.swing:SetChecked(db.swing ~= false) end
-  if menu.swingMain then menu.swingMain:SetChecked(db.swingMain ~= false) end
-  if menu.swingOff then menu.swingOff:SetChecked(db.swingOff ~= false) end
-  if menu.swingRanged then menu.swingRanged:SetChecked(db.swingRanged ~= false) end
+  if menu.swing then menu.swing:SetChecked(hud.wst and hud.wst.enabled and hud.wst.enabled() or false) end
   if menu.castBar then menu.castBar:SetChecked(db.castBar ~= false) end
   if menu.stance then menu.stance:SetChecked(db.stance ~= false) end
   if menu.minimap then menu.minimap:SetChecked(db.minimap ~= false) end
@@ -9442,20 +9367,32 @@ SlashCmdList["WILDCHUD"] = function(msg)
     say(T(db.side and "proc and debuff bar on (%s)." or "proc and debuff bar off."):format(hud.sideDirNow()))
   elseif cmd == "swing" then
     local what, v = msg:match("^%s*%S*%s*(%S*)%s*(%S*)")
-    local skey = ({ main = "swingMain", off = "swingOff", ranged = "swingRanged" })[what]
-    if skey and (v == "on" or v == "off") then
-      db[skey] = v == "on" and true or false
-      if hud.swingUpdate then hud.swingUpdate() end
-      say(T(v == "on" and "swing timer %s on." or "swing timer %s off."):format(what))
-    elseif arg == "on" or arg == "off" then
-      db.swing = arg == "on"
-      if hud.swingUpdate then hud.swingUpdate() end
-      say(T(arg == "on" and "swing timer on." or "swing timer off."))
+    what = (what or ""):lower(); v = (v or ""):lower()
+    local W = hud.wst
+    local ok, label, state = false, "", nil
+    if what == "main" or what == "off" or what == "ranged" then
+      if v == "on" or v == "off" then
+        local page = what == "ranged" and "hunter" or "player"
+        local s = W and W.settings and W.settings(page)
+        if s then
+          if what == "main" then s.enabled = v == "on"
+          elseif what == "off" then s.show_offhand = v == "on"
+          else s.enabled = v == "on" end
+          ok = true
+        end
+        label, state = what == "main" and "Main Hand " or what == "off" and "Off Hand " or "Ranged ", v
+        if ok and W and W.refresh then W.refresh() end
+      end
     else
-      db.swing = not (db.swing ~= false)
-      if hud.swingUpdate then hud.swingUpdate() end
-      say(T(db.swing and "swing timer on." or "swing timer off."))
+      state = arg == "on" and "on" or arg == "off" and "off" or nil
+      if not state then
+        local on = not (W and W.enabled and W.enabled())
+        state = on and "on" or "off"
+      end
+      ok = (W and W.setEnabled and W.setEnabled(state == "on")) and true or false
     end
+    if W and W.update then W.update() end
+    say(T(ok and ("swing timer " .. label .. tostring(state) .. ".") or "WeaponSwingTimer is not loaded. Install WeaponSwingTimer to use the swing timer."))
   elseif (cmd == "castbar" or cmd == "cast") and (arg == "on" or arg == "off") then
     db.castBar = arg == "on"
     if hud.castBarUpdate then hud.castBarUpdate() end
@@ -9623,9 +9560,6 @@ if hud.healUpdate then pcall(f.RegisterUnitEvent, f, "UNIT_HEAL_PREDICTION", "pl
 f:RegisterUnitEvent("UNIT_AURA", "player", "target")
 f:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
 f:RegisterUnitEvent("UNIT_SPELLCAST_SENT", "player")
-pcall(f.RegisterEvent, f, "PLAYER_SWING")   -- WildCHUD 0.2.15: swing timer
-pcall(f.RegisterEvent, f, "WEAPON_SLOT_CHANGED")
-pcall(f.RegisterUnitEvent, f, "UNIT_ATTACK_SPEED", "player")
 pcall(f.RegisterEvent, f, "UPDATE_SHAPESHIFT_FORMS")   -- WildCHUD 0.2.16: stance / aura bar list
 pcall(f.RegisterEvent, f, "UPDATE_SHAPESHIFT_COOLDOWN")
 f:SetScript("OnEvent", function(self, event, a1, a2, a3, a4)
@@ -9690,8 +9624,8 @@ f:SetScript("OnEvent", function(self, event, a1, a2, a3, a4)
     hud.syncCustom()   -- personal addition: load the saved custom tracked icons
     if hud.minimapUpdate then hud.minimapUpdate() end   -- WildCHUD 0.2.6
     if not db.shown then hud:Hide() end
-    if hud.swingRefresh then hud.swingRefresh() end
     if hud.stanceRefresh then hud.stanceRefresh() end
+    if hud.wstUpdate then hud.wstUpdate() end
     C_Timer.After(0, function() if hud.stance and hud.stance.arm then hud.stance.arm() end end)
     return
   end
@@ -9710,13 +9644,7 @@ f:SetScript("OnEvent", function(self, event, a1, a2, a3, a4)
     if hud.stanceUpdate then hud.stanceUpdate() end
     if C.NO_FORM_EVENT then return end
   end
-  if event == "PLAYER_SWING" then
-    if hud.swingOnEvent then hud.swingOnEvent(a1, a2) end
-    return
-  elseif event == "UNIT_ATTACK_SPEED" or event == "WEAPON_SLOT_CHANGED" then
-    if hud.swingRefresh then hud.swingRefresh(event == "WEAPON_SLOT_CHANGED") end
-    return
-  elseif event == "UNIT_POWER_FREQUENT" then
+  if event == "UNIT_POWER_FREQUENT" then
     onManaChanged()
     hud.requestUpdate()
     return
@@ -9760,7 +9688,6 @@ f:SetScript("OnEvent", function(self, event, a1, a2, a3, a4)
     hud.abc.n, hud.abc.at = 0, nil
     wipe(castTimers)   -- 2.1.33, his: "a death ends combat so the timers should decay upon death"
     pendingCast = nil
-    if hud.swingDead then hud.swingDead() end
   elseif event == "CVAR_UPDATE" then
     if a1 == nil or a1 == "displaySpellActivationOverlays" then hud.muteGameAlerts() end
   elseif event == "BAG_UPDATE_DELAYED" or (C.imbue and event == "PLAYER_EQUIPMENT_CHANGED") then
@@ -9774,8 +9701,8 @@ f:SetScript("OnEvent", function(self, event, a1, a2, a3, a4)
     scanSpellbook()
     hud.mirScanBook()
     hud.readTalents()
-    if hud.swingRefresh then hud.swingRefresh() end
     if hud.stanceRefresh then hud.stanceRefresh() end
+    if hud.wstUpdate then hud.wstUpdate() end
     currentMode = nil
     regen.last = nil
     hud.rangesDirty = true
