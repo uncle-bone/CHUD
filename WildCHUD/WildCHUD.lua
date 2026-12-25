@@ -1,4 +1,4 @@
--- WildCHUD 0.2.19. One display that follows your class and your spec.
+-- WildCHUD 0.2.20. One display that follows your class and your spec.
 -- WildCHUD is an edited copy of CHUD 0.1.15. Original code and art: LimJahey1337; see NOTICE.txt.
 -- (c) 2026 LimJahey1337, all rights reserved (see NOTICE.txt).
 -- WildCHUD's core (2026-10-23 [B]): the framework every class HUD shares, cut out of Priest HUD 0.1.1 so that one fix
@@ -58,7 +58,7 @@
 --   (/wchud is short for /chud)
 
 local ADDON, ns = ...
-local VERSION = "0.2.19"
+local VERSION = "0.2.20"
 local _, CLASS = UnitClass("player")
 local C = ns and ns.classes and ns.classes[CLASS]   -- the class's file (Classes\*.lua): what its specs show
 if not C then return end
@@ -4945,10 +4945,12 @@ hud.swing.setup = function()
     b.frame = b:CreateTexture(nil, "OVERLAY", nil, -7)
     b.frame:SetPoint("TOPLEFT", -2, 2); b.frame:SetPoint("BOTTOMRIGHT", 2, -2)
     b.frame:Hide()
-    b.text = b:CreateFontString(nil, "OVERLAY", _G.SystemFont_Tiny or "GameFontHighlightSmall")
+    b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    b.text:SetFontObject(_G.SystemFont_Tiny or GameFontHighlightSmall)
     b.text:SetPoint("RIGHT", b, "RIGHT", -4, 0)
     b.text:SetText("")
-    b.tag = b:CreateFontString(nil, "OVERLAY", _G.SystemFont_Tiny or "GameFontHighlightSmall")
+    b.tag = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    b.tag:SetFontObject(_G.SystemFont_Tiny or GameFontHighlightSmall)
     b.tag:SetPoint("LEFT", b, "LEFT", 4, 0)
     b.tag:SetText(def.label)
     b.tag:SetTextColor(1, 1, 1, 0.85)
@@ -5631,9 +5633,11 @@ hud.castBar.setup = function()
   f.fill:SetPoint("TOPLEFT", 0, 0); f.fill:SetPoint("BOTTOMRIGHT", 0, 0)
   f.fill:SetMinMaxValues(0, 1); f.fill:SetValue(0)
   f.fill:SetStatusBarTexture(S.fillTex)
-  f.text = f:CreateFontString(nil, "OVERLAY", _G.SystemFont_Tiny or "GameFontHighlightSmall")
+  f.text = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  f.text:SetFontObject(_G.SystemFont_Tiny or GameFontHighlightSmall)
   f.text:SetPoint("LEFT", 5, 0); f.text:SetText("")
-  f.time = f:CreateFontString(nil, "OVERLAY", _G.SystemFont_Tiny or "GameFontHighlightSmall")
+  f.time = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  f.time:SetFontObject(_G.SystemFont_Tiny or GameFontHighlightSmall)
   f.time:SetPoint("RIGHT", -5, 0); f.time:SetText("")
 
   local function tick()
