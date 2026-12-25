@@ -1,4 +1,4 @@
--- WildCHUD 0.2.16. One display that follows your class and your spec.
+-- WildCHUD 0.2.17. One display that follows your class and your spec.
 -- WildCHUD is an edited copy of CHUD 0.1.15. Original code and art: LimJahey1337; see NOTICE.txt.
 -- (c) 2026 LimJahey1337, all rights reserved (see NOTICE.txt).
 -- WildCHUD's core (2026-10-23 [B]): the framework every class HUD shares, cut out of Priest HUD 0.1.1 so that one fix
@@ -4702,8 +4702,9 @@ hud.sideEditFit = function()
         if not fr then return end
         local cx, cy = GetCursorPosition()
         local sc = f:GetEffectiveScale() or 1
-        db.sideRX = hud.edit.snap(fr[3] + (cx - fr[1]) / sc)
-        db.sideRY = hud.edit.snap(fr[4] + (cy - fr[2]) / sc)
+        local rx, ry = fr[3] + (cx - fr[1]) / sc, fr[4] + (cy - fr[2]) / sc
+        if hud.edit and hud.edit.align then rx, ry = hud.edit.align(rx, ry, f:GetWidth(), f:GetHeight(), f) end
+        db.sideRX, db.sideRY = math.floor(rx + 0.5), math.floor(ry + 0.5)
         hud.sidePlace()
         if hud.edit and hud.edit.on and hud.edit.fit then hud.edit.fit() end
       end)
@@ -4720,8 +4721,9 @@ hud.sideEditFit = function()
     m.hide:SetSize(22, 22)
     m.hide:SetFrameLevel((hud:GetFrameLevel() or 0) + 43)   -- above the green container (+38)
     m.hide.label = m.hide:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    m.hide.label:SetPoint("LEFT", m.hide, "RIGHT", 0, 1)
+    m.hide.label:SetPoint("LEFT", m.hide, "RIGHT", 24, 1)
     LOC.fix(m.hide.label, "Hide")
+    E.gripButton(m, m):SetPoint("LEFT", m.hide, "RIGHT", 2, 0)
     m.hide:SetScript("OnClick", function(self)
       db.side = not (self:GetChecked() and true or false)
       update()
@@ -5072,8 +5074,9 @@ hud.swing.setup = function()
           if not fr then return end
           local cx, cy = GetCursorPosition()
           local sc = f:GetEffectiveScale() or 1
-          db.swingRX = hud.edit.snap(fr[3] + (cx - fr[1]) / sc)
-          db.swingRY = hud.edit.snap(fr[4] + (cy - fr[2]) / sc)
+          local rx, ry = fr[3] + (cx - fr[1]) / sc, fr[4] + (cy - fr[2]) / sc
+          if hud.edit and hud.edit.align then rx, ry = hud.edit.align(rx, ry, S.W, f:GetHeight(), f) end
+          db.swingRX, db.swingRY = math.floor(rx + 0.5), math.floor(ry + 0.5)
           S.update()
         end)
       end)
@@ -5088,8 +5091,9 @@ hud.swing.setup = function()
       m.hide:SetSize(22, 22)
       m.hide:SetFrameLevel((hud:GetFrameLevel() or 0) + 43)
       m.hide.label = m.hide:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-      m.hide.label:SetPoint("LEFT", m.hide, "RIGHT", 0, 1)
+      m.hide.label:SetPoint("LEFT", m.hide, "RIGHT", 24, 1)
       LOC.fix(m.hide.label, "Hide")
+      E.gripButton(m, m):SetPoint("LEFT", m.hide, "RIGHT", 2, 0)
       m.hide:SetScript("OnClick", function(self)
         db.swing = not (self:GetChecked() and true or false)
         S.update()
@@ -5321,8 +5325,9 @@ hud.stance.setup = function()
           if not fr then return end
           local cx, cy = GetCursorPosition()
           local sc = f:GetEffectiveScale() or 1
-          db.stanceRX = hud.edit.snap(fr[3] + (cx - fr[1]) / sc)
-          db.stanceRY = hud.edit.snap(fr[4] + (cy - fr[2]) / sc)
+          local rx, ry = fr[3] + (cx - fr[1]) / sc, fr[4] + (cy - fr[2]) / sc
+          if hud.edit and hud.edit.align then rx, ry = hud.edit.align(rx, ry, S.w, S.h, f) end
+          db.stanceRX, db.stanceRY = math.floor(rx + 0.5), math.floor(ry + 0.5)
           S.update()
         end)
       end)
@@ -5337,8 +5342,9 @@ hud.stance.setup = function()
       m.hide:SetSize(22, 22)
       m.hide:SetFrameLevel((hud:GetFrameLevel() or 0) + 43)
       m.hide.label = m.hide:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-      m.hide.label:SetPoint("LEFT", m.hide, "RIGHT", 0, 1)
+      m.hide.label:SetPoint("LEFT", m.hide, "RIGHT", 24, 1)
       LOC.fix(m.hide.label, "Hide")
+      E.gripButton(m, m):SetPoint("LEFT", m.hide, "RIGHT", 2, 0)
       m.hide:SetScript("OnClick", function(self)
         db.stance = not (self:GetChecked() and true or false)
         S.update()
@@ -5859,6 +5865,7 @@ function hud.iconKey(d) return d and (d.name or d.short) end
 function E.migrate()
   if not db then return end
   db.order, db.layout, db.free, db.editUnlock = nil, nil, nil, nil
+  if db.editSnap == false then db.editSnap = nil end   -- WildCHUD 0.2.17: the old grid Snap off means near-bar snap on
   -- Personal addition: old off-screen floating icons are gone; show the icons in their rows again.
   if type(db.sockets) == "table" then
     for _, S in pairs(db.sockets) do
@@ -6439,9 +6446,56 @@ function E.hidePiece(piece, v)
   currentMode = nil; update(); hud.applyLayout()
 end
 
+-- WildCHUD 0.2.17: bars move freely. Drag them near another bar and they line up with it.
+-- The old grid snap is gone; Snap (on by default) now turns this near-bar snap on or off.
 function E.snap(v)
-  if not db.editSnap then return math.floor(v + 0.5) end   -- 2.4.0, his: "grid is off by default in edit"
-  return math.floor(v / E.GRID + 0.5) * E.GRID
+  return math.floor(v + 0.5)
+end
+-- A frame's box in edit units from the HUD's top centre (x right, y up).
+function E.rectOfFrame(fr)
+  if not fr then return nil end
+  local cx, cy = fr:GetCenter()
+  if not cx then return nil end
+  local hs = hud:GetEffectiveScale() or 1
+  local fs = fr:GetEffectiveScale() or 1
+  local hx, hy = hud:GetCenter()
+  local w = (fr:GetWidth() or 0) * fs / hs
+  local h = (fr:GetHeight() or 0) * fs / hs
+  local x = (cx * fs - hx * hs) / hs
+  local y = (cy * fs - hy * hs) / hs + (hud:GetHeight() or 182) / 2
+  return { cx = x, cy = y, l = x - w / 2, r = x + w / 2, b = y - h / 2, t = y + h / 2 }
+end
+-- Line a dragged box up with any other shown bar when its edge or middle is close to it.
+function E.align(cx, cy, w, h, own)
+  if db and db.editSnap == false then return cx, cy end
+  local near = 8
+  local cand = {}
+  local function add(fr)
+    if not fr or fr == own or not fr:IsShown() then return end
+    local r = E.rectOfFrame(fr)
+    if r then cand[#cand + 1] = r end
+  end
+  for _, p in ipairs(E.PIECES) do
+    local m = E.movers and E.movers[p[1]]
+    if m and m:IsShown() then add(m) end
+  end
+  if hud.sideFrame and hud.sideFrame:IsShown() then add(hud.sideFrame) end
+  if hud.swing and hud.swing.frame and hud.swing.frame:IsShown() and hud.swing.w then add(hud.swing.frame) end
+  if hud.stance and hud.stance.frame and hud.stance.frame:IsShown() and hud.stance.w then add(hud.stance.frame) end
+  local l, r, b, t = cx - w / 2, cx + w / 2, cy - h / 2, cy + h / 2
+  local dx, dy
+  local function best(d, cur) return math.abs(d) <= near and (not cur or math.abs(d) < math.abs(cur)) end
+  for _, c in ipairs(cand) do
+    for _, v in ipairs({ { l, c.l }, { l, c.r }, { l, c.cx }, { r, c.l }, { r, c.r }, { r, c.cx }, { cx, c.l }, { cx, c.r }, { cx, c.cx } }) do
+      local d = v[2] - v[1]
+      if best(d, dx) then dx = d end
+    end
+    for _, v in ipairs({ { b, c.b }, { b, c.t }, { b, c.cy }, { t, c.b }, { t, c.t }, { t, c.cy }, { cy, c.b }, { cy, c.t }, { cy, c.cy } }) do
+      local d = v[2] - v[1]
+      if best(d, dy) then dy = d end
+    end
+  end
+  return cx + (dx or 0), cy + (dy or 0)
 end
 
 -- The container: the HUD's own spot (hud.spot: this form's, or the shared db.x / db.y), which every socket hangs off. The frame itself sits at the spot
@@ -6501,6 +6555,21 @@ function E.floatPiece(piece, x, y)
   S.pfloat = S.pfloat or {}
   local px, py = hud.spot()
   S.pfloat[piece] = { E.snap(x + px), E.snap(y + py) }   -- from the screen's centre
+  currentMode = nil; update(); hud.applyLayout()
+  E.snapFloatPiece(piece)
+end
+-- WildCHUD 0.2.17: line a let-go bar up with a nearby bar, if one is close.
+function E.snapFloatPiece(piece)
+  local m = E.movers and E.movers[piece]
+  local S = E.mine("sockets")
+  local f = S and S.pfloat and S.pfloat[piece]
+  if not (m and m:IsShown() and f) then return end
+  local r = E.rectOfFrame(m)
+  if not r then return end
+  local nx, ny = E.align(r.cx, r.cy, r.r - r.l, r.t - r.b, m)
+  local dx, dy = nx - r.cx, ny - r.cy
+  if math.abs(dx) < 0.01 and math.abs(dy) < 0.01 then return end
+  f[1] = f[1] + dx; f[2] = f[2] + dy
   currentMode = nil; update(); hud.applyLayout()
 end
 
@@ -6603,9 +6672,47 @@ end
 -- buildSlots asks this of each icon after showing it (a freehand leftover; a hidden icon is now out of its row)
 function hud.hideInPlay() return false end
 
+-- WildCHUD 0.2.17: a solid little square button beside Hide. Click and hold it to drag that bar.
+function E.gripButton(owner, mover)
+  if owner._grip then return owner._grip end
+  local g = CreateFrame("Button", nil, mover)
+  g:SetSize(22, 22)
+  g:SetFrameLevel((mover:GetFrameLevel() or 1) + 6)
+  g.bg = g:CreateTexture(nil, "BACKGROUND"); g.bg:SetAllPoints()
+  g.bg:SetColorTexture(0.32, 0.58, 0.95, 0.95)
+  g.edge = {}
+  for i = 1, 4 do g.edge[i] = g:CreateTexture(nil, "BORDER") end
+  g.edge[1]:SetPoint("TOPLEFT"); g.edge[1]:SetPoint("TOPRIGHT"); g.edge[1]:SetHeight(1)
+  g.edge[2]:SetPoint("BOTTOMLEFT"); g.edge[2]:SetPoint("BOTTOMRIGHT"); g.edge[2]:SetHeight(1)
+  g.edge[3]:SetPoint("TOPLEFT"); g.edge[3]:SetPoint("BOTTOMLEFT"); g.edge[3]:SetWidth(1)
+  g.edge[4]:SetPoint("TOPRIGHT"); g.edge[4]:SetPoint("BOTTOMRIGHT"); g.edge[4]:SetWidth(1)
+  for i = 1, 4 do g.edge[i]:SetColorTexture(0.95, 0.98, 1, 1) end
+  g:SetScript("OnEnter", function(self)
+    self.bg:SetColorTexture(0.55, 0.78, 1, 1)
+    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+    GameTooltip:SetText("Drag to move")
+    GameTooltip:Show()
+  end)
+  g:SetScript("OnLeave", function(self)
+    self.bg:SetColorTexture(0.32, 0.58, 0.95, 0.95)
+    GameTooltip:Hide()
+  end)
+  g:SetScript("OnMouseDown", function(_, btn)
+    if btn ~= "LeftButton" then return end
+    local d = owner:GetScript("OnMouseDown")
+    if d then d(owner, "LeftButton") end
+  end)
+  g:SetScript("OnMouseUp", function()
+    local u = owner:GetScript("OnMouseUp")
+    if u then u(owner) end
+  end)
+  owner._grip = g
+  return g
+end
+
 -- One mover per piece: a blue box over it with its name, Blizzard Edit Mode's look; yellow while held.
--- Press and pull: past a few pixels the piece comes out of its socket and follows the cursor; let go and it drops
--- into the nearest socket.
+-- Press and pull: past a few pixels the piece comes out of its socket and follows the cursor; let go and it stays
+-- where it was dropped (lined up with a nearby bar).
 local function moverFor(key, label)
   local m = CreateFrame("Frame", nil, hud)
   m:SetFrameLevel(hud:GetFrameLevel() + 40)
@@ -6638,8 +6745,9 @@ local function moverFor(key, label)
   m.hide:SetSize(22, 22)
   m.hide:SetPoint("LEFT", m, "RIGHT", 4, 0)
   m.hide.label = m.hide:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-  m.hide.label:SetPoint("LEFT", m.hide, "RIGHT", 0, 1)
+  m.hide.label:SetPoint("LEFT", m.hide, "RIGHT", 24, 1)
   LOC.fix(m.hide.label, "Hide")
+  E.gripButton(m, m):SetPoint("LEFT", m.hide, "RIGHT", 2, 0)
   m.hide:SetScript("OnClick", function(self) E.hidePiece(key, self:GetChecked()) end)
   if key == "bars" then
     -- 2.4.6: a Show row under Hide, one box per bar, ticked while it shows in this form (his: "make each bar
@@ -6709,12 +6817,8 @@ function E.release()
     m:SetScript("OnUpdate", nil); m.paint(false)
     if E.drag then
       local ox, oy = hud.layoutOff(h.piece)   -- where it is now, drag included
-      local tops = E.tops(E.REF_ORDER, true)   -- 2026-11-30: oy is from today's stock place
-      local _, hgt = E.tops(E.REF_ORDER)
-      local mid = (tops[h.piece] or 0) + oy - hgt[h.piece] / 2   -- its middle, container units
       E.drag = nil
-      if E.inContainer(E.cursor()) then E.dropPiece(h.piece, E.socketAt(h.piece, mid))
-      else E.floatPiece(h.piece, ox, oy) end
+      E.floatPiece(h.piece, ox, oy)   -- WildCHUD 0.2.17: a dragged piece stays where it is let go
     elseif h.icon then
       E.toggleHide(hud.iconKey(h.icon.def))
     end
@@ -6997,34 +7101,9 @@ end
 
 -- Faint grid lines while editing with Snap on, every other GRID step (the steps between are still snapped to),
 -- centred on the screen; the two centre lines a little brighter.
+-- WildCHUD 0.2.17: no grid. Bars only line up with each other when dragged near.
 function E.drawGrid()
-  local g = E.gridFrame
-  if not g then
-    g = CreateFrame("Frame", nil, UIParent)
-    g:SetAllPoints(UIParent); g:SetFrameStrata("BACKGROUND")
-    g.lines = {}
-    E.gridFrame = g
-  end
-  local w, h = UIParent:GetWidth(), UIParent:GetHeight()
-  local sc = db.scale or 1   -- the HUD frame is scaled; its offsets are in its own units
-  -- fixed to the screen's centre, never the HUD: lines to line up against must not move (his catch, 2026-10-09:
-  -- "a grid that moves is just a visual obstruction")
-  local cx, cy = w / 2, h / 2
-  local G, n = E.GRID * 2 * sc, 0
-  local function line(vertical, at, centre)
-    n = n + 1
-    local t = g.lines[n] or g:CreateTexture(nil, "BACKGROUND")
-    g.lines[n] = t
-    t:ClearAllPoints()
-    t:SetColorTexture(1, 1, 1, centre and 0.22 or 0.07)
-    if vertical then t:SetPoint("BOTTOMLEFT", g, "BOTTOMLEFT", at, 0); t:SetSize(1, h)
-    else t:SetPoint("BOTTOMLEFT", g, "BOTTOMLEFT", 0, at); t:SetSize(w, 1) end
-    t:Show()
-  end
-  for k = -math.floor(cx / G), math.floor((w - cx) / G) do line(true, cx + k * G, k == 0) end
-  for k = -math.floor(cy / G), math.floor((h - cy) / G) do line(false, cy + k * G, k == 0) end
-  for i = n + 1, #g.lines do g.lines[i]:Hide() end
-  g:SetShown(db.editSnap == true)
+  if E.gridFrame then E.gridFrame:Hide() end
 end
 
 -- Right-click an icon while editing: take it off the bars for good. A custom tracked icon leaves the
@@ -7134,7 +7213,7 @@ function E.bar()
     db.formShown[E.form] = v and true or false
     currentMode = nil; update()
   end)
-  t.snap = box("Snap", t.shown.label, 12, 0, function(v) db.editSnap = v and true or false; E.drawGrid() end)
+  t.snap = box("Snap", t.shown.label, 12, 0, function(v) db.editSnap = v and true or nil; E.drawGrid() end)
   t.reset = CreateFrame("Button", nil, t, "UIPanelButtonTemplate")
   -- 2.4.0: moved here from the menu's Layout tab (a layout tool belongs with the layout editor).
   t.copyAll = CreateFrame("Button", nil, t, "UIPanelButtonTemplate")
@@ -7274,7 +7353,7 @@ function E.show(form)
   t:SetWidth(math.max(C.EDIT_WIDTH or 530, math.ceil(10 + 26 + widest + 12 + 26 + snapW + 14 + 130 + 6 + 70 + 6 + 70 + 16)))
   for _, f in ipairs(E.FORMS) do if f[1] == form then t.shown.label:SetText(T("Show in %s"):format(T(f[2]))) end end
   t.shown:SetChecked(not (db.formShown and db.formShown[form] == false))
-  t.snap:SetChecked(db.editSnap == true)
+  t.snap:SetChecked(db.editSnap ~= false)
   E.refreshLook()
   E.drawGrid()
   E.paintHidden()

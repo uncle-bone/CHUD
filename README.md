@@ -1,8 +1,8 @@
 # WildCHUD
 
-> **[Download WildCHUD 0.2.16 - Latest Stable](https://github.com/uncle-bone/CHUD/releases/download/v0.2.16/WildCHUD-0.2.16.zip)** ([release notes](https://github.com/uncle-bone/CHUD/releases/tag/v0.2.16))
+> **[Download WildCHUD 0.2.17 - Latest Stable](https://github.com/uncle-bone/CHUD/releases/download/v0.2.17/WildCHUD-0.2.17.zip)** ([release notes](https://github.com/uncle-bone/CHUD/releases/tag/v0.2.17))
 
-**Latest stable release: WildCHUD 0.2.16 for World of Warcraft Forever (interface 16001).** The package contains one install folder, `WildCHUD`.
+**Latest stable release: WildCHUD 0.2.17 for World of Warcraft Forever (interface 16001).** The package contains one install folder, `WildCHUD`.
 
 WildCHUD is a class HUD addon for WoW Forever, based on CHUD 0.1.15 by LimJahey1337. One movable display follows your spec: health and power bars, your spec's moves, your damage over time on the target, the procs your talents give, a utility row you can switch on, timers that keep running in combat, a movable swing timer, a movable stance / aura bar, your class's buff reminders, and SpellActivationOverlay proc alerts built in. Supported classes: Priest, Hunter, Mage, Paladin, Warrior, Rogue, Shaman, Warlock and Druid.
 
@@ -12,11 +12,20 @@ Original CHUD code and art are (c) LimJahey1337, all rights reserved. See `WildC
 
 Install the `WildCHUD` folder from the ZIP into your `Interface/AddOns` folder. Do not install the ZIP file itself.
 
-- [WildCHUD 0.2.16](https://github.com/uncle-bone/CHUD/releases/download/v0.2.16/WildCHUD-0.2.16.zip)
+- [WildCHUD 0.2.17](https://github.com/uncle-bone/CHUD/releases/download/v0.2.17/WildCHUD-0.2.17.zip)
 
 If you used the old name, remove the old `CHUD` or `ClassHUD` folder before you install WildCHUD. Do not run CHUD and WildCHUD together; both include SpellActivationOverlay and can conflict. WildCHUD also includes SpellActivationOverlay, so disable the standalone `SpellActivationOverlay` add-on if it is installed.
 
 Open the menu with `/chud`, `/wildchud`, `/wchud`, or a left click on the new minimap button.
+
+## What's new in 0.2.17
+
+- Edit mode moves every bar freely:
+  - A dragged bar or section, including the warning line, stays where you let it go. It no longer jumps back into the stack.
+  - The grid snap is gone. Bars and sections line up with another bar only when you drag them near it.
+  - The **Snap** box now turns this near-bar snap on or off. It is on by default.
+  - Each bar and section has a solid square button beside **Hide**. Click and hold that button to drag the bar, even when the bar is hard to click.
+- Live in-game test is still needed.
 
 ## What's new in 0.2.16
 
