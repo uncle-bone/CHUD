@@ -58,7 +58,7 @@
 --   (/wchud is short for /chud)
 
 local ADDON, ns = ...
-local VERSION = "0.2.15"
+local VERSION = "0.2.18"
 local _, CLASS = UnitClass("player")
 local C = ns and ns.classes and ns.classes[CLASS]   -- the class's file (Classes\*.lua): what its specs show
 if not C then return end
@@ -1324,6 +1324,7 @@ local function applyTheme(name)
     end
   end
   if hud.stance and hud.stance.skin then hud.stance.skin(theme) end   -- WildCHUD 0.2.16: the stance / aura bar follows the theme
+  if hud.castBar and hud.castBar.skin then hud.castBar.skin(theme) end   -- WildCHUD 0.2.18: the cast bar follows the theme
   paintBar(manaBar, 0)
   paintBar(hpBar, "health")
   if theme.comboTrim then
@@ -5113,6 +5114,14 @@ hud.swing.setup = function()
     m:Show(); m.hide:Show()
   end
 
+  -- WildCHUD 0.2.18: Main Hand, Off Hand and Ranged each switch on or off on their own.
+  S.onKind = function(kind)
+    if not db then return true end
+    if kind == S.order[1] then return db.swingMain ~= false end
+    if kind == S.order[2] then return db.swingOff ~= false end
+    return db.swingRanged ~= false
+  end
+
   S.update = function()
     if not db then return end
     local edit = hud.edit and hud.edit.on
@@ -5135,7 +5144,7 @@ hud.swing.setup = function()
     local list = {}
     for i, kind in ipairs(S.order) do
       local row = S.byKind[kind]
-      if row then
+      if row and S.onKind(kind) then
         local show
         if edit then show = (i == 1) or row.live or row.speed ~= nil
         elseif play then show = row.live ~= nil or (combat and row.speed ~= nil) end
@@ -5582,6 +5591,231 @@ hud.stance.setup = function()
 end
 hud.stance.setup()
 
+---------------------------------------------------------------------------------------------
+-- Cast bar (WildCHUD 0.2.18): a movable cast and channel bar for the player. It shows the spell
+-- name, the fill and the time left. Edit mode's blue box drags it and its Hide box turns it
+-- off. The frame is a child of the HUD container; its offset from the HUD's top centre is
+-- saved in db.castRX / db.castRY.
+---------------------------------------------------------------------------------------------
+hud.castBar = {}
+hud.castBar.setup = function()
+  local S = hud.castBar
+  S.W, S.H = 300, 18
+  S.bg = { 0, 0, 0, 0.65 }
+  S.rim = { 0.42, 0.42, 0.45, 1 }
+  S.edge = { 0, 0, 0, 0.95 }
+  S.fill = { 0.95, 0.78, 0.35, 1 }
+  S.fillTex = "Interface\\TargetingFrame\\UI-StatusBar"
+  S.SAMPLE, S.SAMPLE_T = "Sample Spell", "1.5"
+  local f = CreateFrame("Frame", "WildCHUDCastBar", hud)
+  S.frame = f
+  f:SetSize(S.W, S.H)
+  f:Hide()
+  f.back = f:CreateTexture(nil, "BACKGROUND"); f.back:SetAllPoints()
+  f.edge = f:CreateTexture(nil, "BACKGROUND", nil, -2)
+  f.edge:SetPoint("TOPLEFT", -2, 2); f.edge:SetPoint("BOTTOMRIGHT", 2, -2)
+  f.rim = f:CreateTexture(nil, "BACKGROUND", nil, -1)
+  f.rim:SetPoint("TOPLEFT", -1, 1); f.rim:SetPoint("BOTTOMRIGHT", 1, -1)
+  f.gloss = f:CreateTexture(nil, "OVERLAY", nil, -8); f.gloss:SetAllPoints(); f.gloss:Hide()
+  f.fill = CreateFrame("StatusBar", nil, f)
+  f.fill:SetPoint("TOPLEFT", 0, 0); f.fill:SetPoint("BOTTOMRIGHT", 0, 0)
+  f.fill:SetMinMaxValues(0, 1); f.fill:SetValue(0)
+  f.fill:SetStatusBarTexture(S.fillTex)
+  f.text = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  f.text:SetPoint("LEFT", 5, 0); f.text:SetText("")
+  f.time = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  f.time:SetPoint("RIGHT", -5, 0); f.time:SetText("")
+
+  local function tick()
+    local L = S.live
+    if not L then f:SetScript("OnUpdate", nil); return end
+    local now = GetTime()
+    local span = L.finish - L.start
+    if span <= 0 then span = 0.01 end
+    local p = (now - L.start) / span
+    if p < 0 then p = 0 elseif p > 1 then p = 1 end
+    f.fill:SetValue(L.channel and (1 - p) or p)
+    local left = L.finish - now
+    if left < 0 then left = 0 end
+    f.time:SetText(string.format("%.1f", left))
+    if now >= L.finish + 0.05 then
+      S.live = nil
+      f:SetScript("OnUpdate", nil)
+      if not (hud.edit and hud.edit.on) then f:Hide() end
+    end
+  end
+  local function stop()
+    S.live = nil
+    f:SetScript("OnUpdate", nil)
+  end
+
+  local function hideMover()
+    local m = S.mover
+    if m then m:Hide(); if m.hide then m.hide:Hide() end end
+  end
+
+  local function editFit()
+    local m = S.mover
+    if not m then
+      m = CreateFrame("Frame", nil, f)
+      m:SetFrameLevel((hud:GetFrameLevel() or 0) + 42)
+      m.fill = m:CreateTexture(nil, "BACKGROUND"); m.fill:SetAllPoints()
+      m.edges = {}
+      for i = 1, 4 do m.edges[i] = m:CreateTexture(nil, "BORDER") end
+      m.edges[1]:SetPoint("TOPLEFT"); m.edges[1]:SetPoint("TOPRIGHT"); m.edges[1]:SetHeight(1)
+      m.edges[2]:SetPoint("BOTTOMLEFT"); m.edges[2]:SetPoint("BOTTOMRIGHT"); m.edges[2]:SetHeight(1)
+      m.edges[3]:SetPoint("TOPLEFT"); m.edges[3]:SetPoint("BOTTOMLEFT"); m.edges[3]:SetWidth(1)
+      m.edges[4]:SetPoint("TOPRIGHT"); m.edges[4]:SetPoint("BOTTOMRIGHT"); m.edges[4]:SetWidth(1)
+      m.name = m:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+      LOC.fix(m.name, "Cast bar")
+      m.name:SetJustifyH("CENTER")
+      function m.paint(held)
+        local r, g, b = 0.25, 0.6, 1
+        if held then r, g, b = 1, 0.82, 0 end
+        m.fill:SetColorTexture(r, g, b, 0.28)
+        m.name:SetTextColor(r, g, b)
+        for i = 1, 4 do m.edges[i]:SetColorTexture(r, g, b, 1) end
+      end
+      m.paint(false)
+      m:EnableMouse(true)
+      m:SetScript("OnMouseDown", function(self, btn)
+        if btn ~= "LeftButton" or not (hud.edit and hud.edit.on) then return end
+        local x, y = GetCursorPosition()
+        self.from = { x, y, S.rx or 0, S.ry or 0 }
+        self.paint(true)
+        self:SetScript("OnUpdate", function()
+          local fr = self.from
+          if not fr then return end
+          local cx, cy = GetCursorPosition()
+          local sc = f:GetEffectiveScale() or 1
+          local rx, ry = fr[3] + (cx - fr[1]) / sc, fr[4] + (cy - fr[2]) / sc
+          if hud.edit and hud.edit.align then rx, ry = hud.edit.align(rx, ry, S.W, S.H, f) end
+          db.castRX, db.castRY = math.floor(rx + 0.5), math.floor(ry + 0.5)
+          S.update()
+        end)
+      end)
+      m:SetScript("OnMouseUp", function(self)
+        if not self.from then return end
+        self:SetScript("OnUpdate", nil)
+        self.from = nil
+        self.paint(false)
+        S.update()
+      end)
+      m.hide = CreateFrame("CheckButton", nil, f, "UICheckButtonTemplate")
+      m.hide:SetSize(22, 22)
+      m.hide:SetFrameLevel((hud:GetFrameLevel() or 0) + 43)
+      m.hide.label = m.hide:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+      m.hide.label:SetPoint("LEFT", m.hide, "RIGHT", 24, 1)
+      LOC.fix(m.hide.label, "Hide")
+      E.gripButton(m, m):SetPoint("LEFT", m.hide, "RIGHT", 2, 0)
+      m.hide:SetScript("OnClick", function(self)
+        db.castBar = not (self:GetChecked() and true or false)
+        S.update()
+        if hud.edit and hud.edit.fit then hud.edit.fit() end
+        if hud.refreshMenuNow then hud.refreshMenuNow() end
+      end)
+      S.mover = m
+    end
+    m:ClearAllPoints()
+    m:SetPoint("TOPLEFT", f, "TOPLEFT", -6, 6)
+    m:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 6, -6)
+    m.name:ClearAllPoints()
+    m.name:SetPoint("BOTTOM", f, "TOP", 0, 4)
+    m.hide:ClearAllPoints()
+    m.hide:SetPoint("BOTTOMLEFT", f, "TOPRIGHT", 4, -4)
+    m.hide:SetChecked(db and db.castBar == false)
+    m:Show(); m.hide:Show()
+  end
+
+  S.update = function()
+    if not db then return end
+    local edit = hud.edit and hud.edit.on
+    local play = db.castBar ~= false and db.shown ~= false
+    S.rx = type(db.castRX) == "number" and db.castRX or nil
+    S.ry = type(db.castRY) == "number" and db.castRY or nil
+    if not play and not edit then
+      stop(); f:Hide(); hideMover(); return
+    end
+    local rx, ry = S.rx, S.ry
+    if type(rx) ~= "number" then rx = 0 end
+    if type(ry) ~= "number" then ry = -((hud:GetHeight() or 182) + 100 + S.H / 2) end
+    S.rx, S.ry = rx, ry
+    if f:GetWidth() ~= S.W or f:GetHeight() ~= S.H then f:SetSize(S.W, S.H) end
+    f:ClearAllPoints()
+    f:SetPoint("CENTER", hud, "TOP", rx, ry)
+    if edit then
+      stop()
+      f.fill:SetValue(0.65)
+      f.text:SetText(S.SAMPLE)
+      f.time:SetText(S.SAMPLE_T)
+      f:Show()
+      editFit()
+      local sig = tostring(rx) .. ":" .. tostring(ry)
+      if sig ~= S.boxSig then S.boxSig = sig; if hud.edit and hud.edit.fit then hud.edit.fit() end end
+    else
+      S.boxSig = nil
+      hideMover()
+      if S.live and S.live.finish > GetTime() - 0.05 then
+        f:Show()
+        f.text:SetText(S.live.name or "")
+        tick()
+        f:SetScript("OnUpdate", tick)
+      else
+        stop(); f:Hide()
+      end
+    end
+  end
+  hud.castBarUpdate = S.update
+
+  S.stop = function() stop(); S.update() end
+  S.event = function(_, event)
+    if not db then return end
+    if event == "UNIT_SPELLCAST_START" or event == "UNIT_SPELLCAST_DELAYED"
+      or event == "UNIT_SPELLCAST_CHANNEL_START" or event == "UNIT_SPELLCAST_CHANNEL_UPDATE" then
+      local channel = event == "UNIT_SPELLCAST_CHANNEL_START" or event == "UNIT_SPELLCAST_CHANNEL_UPDATE"
+      local ok, name, _, _, startMs, endMs = false, nil, nil, nil, nil, nil
+      if channel then ok, name, _, _, startMs, endMs = pcall(UnitChannelInfo, "player")
+      else ok, name, _, _, startMs, endMs = pcall(UnitCastingInfo, "player") end
+      name = plain(name); startMs, endMs = plain(startMs), plain(endMs)
+      if ok and name and type(startMs) == "number" and type(endMs) == "number" and endMs > startMs then
+        S.live = { name = name, start = startMs / 1000, finish = endMs / 1000, channel = channel }
+      end
+      S.update()
+    elseif event == "UNIT_SPELLCAST_STOP" or event == "UNIT_SPELLCAST_FAILED" or event == "UNIT_SPELLCAST_INTERRUPTED"
+      or event == "UNIT_SPELLCAST_CHANNEL_STOP" then
+      stop()
+      S.update()
+    end
+  end
+  local ev = CreateFrame("Frame")
+  S.events = ev
+  for _, e in ipairs({ "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_STOP", "UNIT_SPELLCAST_FAILED",
+    "UNIT_SPELLCAST_INTERRUPTED", "UNIT_SPELLCAST_DELAYED", "UNIT_SPELLCAST_CHANNEL_START",
+    "UNIT_SPELLCAST_CHANNEL_UPDATE", "UNIT_SPELLCAST_CHANNEL_STOP" }) do
+    local ok = pcall(function() ev:RegisterUnitEvent(e, "player") end)
+    if not ok then pcall(function() ev:RegisterEvent(e) end) end
+  end
+  ev:SetScript("OnEvent", S.event)
+
+  S.skin = function(t)
+    if type(t) ~= "table" then return end
+    local bb = t.barBack
+    if bb then S.bg = { bb[1], bb[2], bb[3], bb[4] } end
+    if t.rimColor then S.rim = { t.rimColor[1], t.rimColor[2], t.rimColor[3], t.rimColor[4] or 1 } end
+    if t.edgeColor then S.edge = { t.edgeColor[1], t.edgeColor[2], t.edgeColor[3], t.edgeColor[4] or 0.95 } end
+    if t.castColor then S.fill = { t.castColor[1], t.castColor[2], t.castColor[3], t.castColor[4] or 1 } end
+    S.fillTex = t.comboAtlas or t.barTex or "Interface\\TargetingFrame\\UI-StatusBar"
+    f.back:SetColorTexture(S.bg[1], S.bg[2], S.bg[3], S.bg[4] or 0.65)
+    f.rim:Show(); f.rim:SetColorTexture(S.rim[1], S.rim[2], S.rim[3], S.rim[4] or 1)
+    f.edge:Show(); f.edge:SetColorTexture(S.edge[1], S.edge[2], S.edge[3], S.edge[4] or 0.95)
+    f.fill:SetStatusBarTexture(S.fillTex)
+    f.fill:SetStatusBarColor(S.fill[1], S.fill[2], S.fill[3], S.fill[4] or 1)
+    if t.barGloss then f.gloss:SetTexture(t.barGloss); f.gloss:Show() else f.gloss:Hide() end
+  end
+  S.update()
+end
+hud.castBar.setup()
+
 local function update()
   if not db or not db.shown then
     if hud.hideAllClicks then hud.hideAllClicks() end
@@ -5740,6 +5974,7 @@ local function update()
   if hud.sideUpdate then hud.sideUpdate(hasTarget) end   -- personal: extra bar for procs and passive target debuffs
   if hud.swingUpdate then hud.swingUpdate() end   -- WildCHUD 0.2.15: the movable swing timer
   if hud.stanceUpdate then hud.stanceUpdate() end   -- WildCHUD 0.2.16: the movable stance / aura bar
+  if hud.castBarUpdate then hud.castBarUpdate() end   -- WildCHUD 0.2.18: the movable cast bar
 
   -- 2.4.0: the low-mana warning is gone. Forever hides mana from add-ons in combat, so it could only
   -- fire out of combat, under a mana bar already showing the percentage. His: "setting a command for
@@ -6482,6 +6717,7 @@ function E.align(cx, cy, w, h, own)
   if hud.sideFrame and hud.sideFrame:IsShown() then add(hud.sideFrame) end
   if hud.swing and hud.swing.frame and hud.swing.frame:IsShown() and hud.swing.w then add(hud.swing.frame) end
   if hud.stance and hud.stance.frame and hud.stance.frame:IsShown() and hud.stance.w then add(hud.stance.frame) end
+  if hud.castBar and hud.castBar.frame and hud.castBar.frame:IsShown() and hud.castBar.rx then add(hud.castBar.frame) end
   local l, r, b, t = cx - w / 2, cx + w / 2, cy - h / 2, cy + h / 2
   local dx, dy
   local function best(d, cur) return math.abs(d) <= near and (not cur or math.abs(d) < math.abs(cur)) end
@@ -6864,6 +7100,13 @@ function E.box()
     r = math.max(r, hud.stance.rx + sw / 2 + 6)
     top = math.max(top, hud.stance.ry + sh / 2 + 6)
     b = math.min(b, hud.stance.ry - sh / 2 - 6)
+  end
+  if hud.castBar and hud.castBar.frame and hud.castBar.frame:IsShown() and type(hud.castBar.rx) == "number" and type(hud.castBar.ry) == "number" then
+    local sw, sh = hud.castBar.W or 300, hud.castBar.H or 18
+    l = math.min(l, hud.castBar.rx - sw / 2 - 6)
+    r = math.max(r, hud.castBar.rx + sw / 2 + 6)
+    top = math.max(top, hud.castBar.ry + sh / 2 + 6)
+    b = math.min(b, hud.castBar.ry - sh / 2 - 6)
   end
   return l, r, top, b
 end
@@ -8615,6 +8858,11 @@ local function buildMenu()
   -- Personal addition: the extra proc and passive-debuff bar (the same /chud side)
   m.side = check("Proc and debuff bar", function(v) quietly("side " .. (v and "on" or "off")) end)
   m.swing = check("Swing timer", function(v) quietly("swing " .. (v and "on" or "off")) end)   -- WildCHUD 0.2.15
+  -- WildCHUD 0.2.18: each swing timer row switches on or off on its own
+  m.swingMain = check("Swing timer: Main Hand", function(v) quietly("swing main " .. (v and "on" or "off")) end)
+  m.swingOff = check("Swing timer: Off Hand", function(v) quietly("swing off " .. (v and "on" or "off")) end)
+  m.swingRanged = check("Swing timer: Ranged", function(v) quietly("swing ranged " .. (v and "on" or "off")) end)
+  m.castBar = check("Cast bar", function(v) quietly("castbar " .. (v and "on" or "off")) end)   -- WildCHUD 0.2.18
   if hud.stance and hud.stance.supported and hud.stance.supported() then   -- WildCHUD 0.2.16
     m.stance = check("Stance / aura bar", function(v) quietly("stance " .. (v and "on" or "off")) end)
   end
@@ -8845,6 +9093,10 @@ refreshMenu = function()
   if menu.util then menu.util:SetChecked(hud.utilAll()) end
   if menu.side then menu.side:SetChecked(db.side ~= false) end
   if menu.swing then menu.swing:SetChecked(db.swing ~= false) end
+  if menu.swingMain then menu.swingMain:SetChecked(db.swingMain ~= false) end
+  if menu.swingOff then menu.swingOff:SetChecked(db.swingOff ~= false) end
+  if menu.swingRanged then menu.swingRanged:SetChecked(db.swingRanged ~= false) end
+  if menu.castBar then menu.castBar:SetChecked(db.castBar ~= false) end
   if menu.stance then menu.stance:SetChecked(db.stance ~= false) end
   if menu.minimap then menu.minimap:SetChecked(db.minimap ~= false) end
   if menu.overlay then menu.overlay:SetChecked(db.overlay and true or false) end
@@ -8903,6 +9155,7 @@ function LOC.apply(code)
   LOC.retext()
   currentMode = nil; update()
   if hud.stanceRefresh then hud.stanceRefresh() end
+  if hud.castBarUpdate then hud.castBarUpdate() end
   for _, s in ipairs(allSlots) do hud.fitLabel(s) end
   if E.on and E.form then E.show(E.form) end
   refreshMenu()
@@ -9160,14 +9413,30 @@ SlashCmdList["WILDCHUD"] = function(msg)
   elseif cmd == "side" then
     db.side = not (db.side ~= false); update()
     say(T(db.side and "proc and debuff bar on (%s)." or "proc and debuff bar off."):format(hud.sideDirNow()))
-  elseif cmd == "swing" and (arg == "on" or arg == "off") then
-    db.swing = arg == "on"
-    if hud.swingUpdate then hud.swingUpdate() end
-    say(T(arg == "on" and "swing timer on." or "swing timer off."))
   elseif cmd == "swing" then
-    db.swing = not (db.swing ~= false)
-    if hud.swingUpdate then hud.swingUpdate() end
-    say(T(db.swing and "swing timer on." or "swing timer off."))
+    local what, v = msg:match("^%s*%S*%s*(%S*)%s*(%S*)")
+    local skey = ({ main = "swingMain", off = "swingOff", ranged = "swingRanged" })[what]
+    if skey and (v == "on" or v == "off") then
+      db[skey] = v == "on" or nil
+      if hud.swingUpdate then hud.swingUpdate() end
+      say(T(v == "on" and "swing timer %s on." or "swing timer %s off."):format(what))
+    elseif arg == "on" or arg == "off" then
+      db.swing = arg == "on"
+      if hud.swingUpdate then hud.swingUpdate() end
+      say(T(arg == "on" and "swing timer on." or "swing timer off."))
+    else
+      db.swing = not (db.swing ~= false)
+      if hud.swingUpdate then hud.swingUpdate() end
+      say(T(db.swing and "swing timer on." or "swing timer off."))
+    end
+  elseif (cmd == "castbar" or cmd == "cast") and (arg == "on" or arg == "off") then
+    db.castBar = arg == "on"
+    if hud.castBarUpdate then hud.castBarUpdate() end
+    say(T(arg == "on" and "cast bar on." or "cast bar off."))
+  elseif cmd == "castbar" or cmd == "cast" then
+    db.castBar = not (db.castBar ~= false)
+    if hud.castBarUpdate then hud.castBarUpdate() end
+    say(T(db.castBar and "cast bar on." or "cast bar off."))
   elseif cmd == "stance" and (arg == "on" or arg == "off") then
     db.stance = arg == "on"
     if hud.stanceUpdate then hud.stanceUpdate() end

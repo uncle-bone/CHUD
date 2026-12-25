@@ -1,8 +1,8 @@
 # WildCHUD
 
-> **[Download WildCHUD 0.2.17 - Latest Stable](https://github.com/uncle-bone/CHUD/releases/download/v0.2.17/WildCHUD-0.2.17.zip)** ([release notes](https://github.com/uncle-bone/CHUD/releases/tag/v0.2.17))
+> **[Download WildCHUD 0.2.18 - Latest Stable](https://github.com/uncle-bone/CHUD/releases/download/v0.2.18/WildCHUD-0.2.18.zip)** ([release notes](https://github.com/uncle-bone/CHUD/releases/tag/v0.2.18))
 
-**Latest stable release: WildCHUD 0.2.17 for World of Warcraft Forever (interface 16001).** The package contains one install folder, `WildCHUD`.
+**Latest stable release: WildCHUD 0.2.18 for World of Warcraft Forever (interface 16001).** The package contains one install folder, `WildCHUD`.
 
 WildCHUD is a class HUD addon for WoW Forever, based on CHUD 0.1.15 by LimJahey1337. One movable display follows your spec: health and power bars, your spec's moves, your damage over time on the target, the procs your talents give, a utility row you can switch on, timers that keep running in combat, a movable swing timer, a movable stance / aura bar, your class's buff reminders, and SpellActivationOverlay proc alerts built in. Supported classes: Priest, Hunter, Mage, Paladin, Warrior, Rogue, Shaman, Warlock and Druid.
 
@@ -12,11 +12,21 @@ Original CHUD code and art are (c) LimJahey1337, all rights reserved. See `WildC
 
 Install the `WildCHUD` folder from the ZIP into your `Interface/AddOns` folder. Do not install the ZIP file itself.
 
-- [WildCHUD 0.2.17](https://github.com/uncle-bone/CHUD/releases/download/v0.2.17/WildCHUD-0.2.17.zip)
+- [WildCHUD 0.2.18](https://github.com/uncle-bone/CHUD/releases/download/v0.2.18/WildCHUD-0.2.18.zip)
 
 If you used the old name, remove the old `CHUD` or `ClassHUD` folder before you install WildCHUD. Do not run CHUD and WildCHUD together; both include SpellActivationOverlay and can conflict. WildCHUD also includes SpellActivationOverlay, so disable the standalone `SpellActivationOverlay` add-on if it is installed.
 
 Open the menu with `/chud`, `/wildchud`, `/wchud`, or a left click on the new minimap button.
+
+## What's new in 0.2.18
+
+- Added a movable cast bar:
+  - It shows the spell you are casting or channeling, with the spell name and time left.
+  - It shows in Edit mode as a sample bar with a blue **Cast bar** box, a **Hide** box and a drag button.
+  - It follows the HUD's scale and theme. Drag it near another bar to line it up.
+  - Turn it on or off in `/chud` with the **Cast bar** box, or with `/chud castbar on|off`.
+- Swing timer rows now switch on or off one by one: Main Hand, Off Hand and Ranged can all show together or separately. Use the new boxes in `/chud`, or `/chud swing main|off|ranged on|off`.
+- Live in-game test is still needed.
 
 ## What's new in 0.2.17
 
@@ -169,6 +179,8 @@ Open `/chud`, then click **Edit**. The proc and debuff bar is inside the green H
 - `/chud bind on|off` - keybind mode
 - `/chud side on|off|horizontal|vertical` - turn the proc and debuff bar or change its direction
 - `/chud swing on|off` - turn the swing timer on or off
+- `/chud swing main|off|ranged on|off` - turn one swing timer row on or off
+- `/chud castbar on|off` - turn the cast bar on or off
 - `/chud stance on|off` - turn the stance / aura bar on or off
 - `/chud theme <name>` - change the theme
 - `/chud combo bar|circles|diamonds|squares|stars` - change the combo point style
