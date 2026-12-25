@@ -1,4 +1,4 @@
--- WildCHUD 0.2.28. One display that follows your class and your spec.
+-- WildCHUD 0.2.29. One display that follows your class and your spec.
 -- WildCHUD is an edited copy of CHUD 0.1.15. Original code and art: LimJahey1337; see NOTICE.txt.
 -- (c) 2026 LimJahey1337, all rights reserved (see NOTICE.txt).
 -- WildCHUD's core (2026-10-23 [B]): the framework every class HUD shares, cut out of Priest HUD 0.1.1 so that one fix
@@ -61,7 +61,7 @@
 --   (/wchud is short for /chud)
 
 local ADDON, ns = ...
-local VERSION = "0.2.28"
+local VERSION = "0.2.29"
 local _, CLASS = UnitClass("player")
 local C = ns and ns.classes and ns.classes[CLASS]   -- the class's file (Classes\*.lua): what its specs show
 if not C then return end
@@ -8616,7 +8616,7 @@ local function buildMenu()
     m.opacity = slider(10, 100, 5, "opacity", "%d%%", "Opacity: %d%%")
   end
 
-  -- WildCHUD 0.2.28: native swing timer and cast bar controls (original WeaponSwingTimer / PlayersCastbars looks)
+  -- WildCHUD 0.2.29: native swing timer and cast bar controls (original WeaponSwingTimer / PlayersCastbars looks)
   heading("Swing timer")
   m.swing = check("Swing timer", function(v) quietly("swing " .. (v and "on" or "off")) end)
   m.swingMain = check("Main hand", function(v) quietly("swing main " .. (v and "on" or "off")) end, 16)

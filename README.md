@@ -1,8 +1,8 @@
 # WildCHUD
 
-> **[Download WildCHUD 0.2.28 - Latest Stable](https://github.com/uncle-bone/CHUD/releases/download/v0.2.28/WildCHUD-0.2.28.zip)** ([release notes](https://github.com/uncle-bone/CHUD/releases/tag/v0.2.28))
+> **[Download WildCHUD 0.2.29 - Latest Stable](https://github.com/uncle-bone/CHUD/releases/download/v0.2.29/WildCHUD-0.2.29.zip)** ([release notes](https://github.com/uncle-bone/CHUD/releases/tag/v0.2.29))
 
-**Latest stable release: WildCHUD 0.2.28 for World of Warcraft Forever (interface 16001).** The package contains one install folder: `WildCHUD`. The swing timer and cast bars are native WildCHUD features now; they are not separate add-ons and they have no separate settings windows.
+**Latest stable release: WildCHUD 0.2.29 for World of Warcraft Forever (interface 16001).** The package contains one install folder: `WildCHUD`. The swing timer and cast bars are native WildCHUD features now; they are not separate add-ons and they have no separate settings windows.
 
 WildCHUD is a class HUD addon for WoW Forever, based on CHUD 0.1.15 by LimJahey1337. One movable display follows your spec: health and power bars, your spec's moves, your damage over time on the target, the procs your talents give, a utility row you can switch on, timers that keep running in combat, a native swing timer, native cast bars, a movable stance / aura bar, your class's buff reminders, and SpellActivationOverlay proc alerts built in. Supported classes: Priest, Hunter, Mage, Paladin, Warrior, Rogue, Shaman, Warlock and Druid.
 
@@ -12,7 +12,13 @@ Original CHUD code and art are (c) LimJahey1337, all rights reserved. See `WildC
 
 Install the `WildCHUD` folder from the ZIP into your `Interface/AddOns` folder. Do not install the ZIP file itself. Remove or disable any old separate `WeaponSwingTimer` or `PlayersCastbars` add-on folders, or you will get two timers and two cast bars.
 
-- [WildCHUD 0.2.28](https://github.com/uncle-bone/CHUD/releases/download/v0.2.28/WildCHUD-0.2.28.zip)
+- [WildCHUD 0.2.29](https://github.com/uncle-bone/CHUD/releases/download/v0.2.29/WildCHUD-0.2.29.zip)
+
+## What's new in 0.2.29
+
+- Fixed the load error `FontString:SetText(): Font not set` in the swing timer labels. The font is now set before any bar label or time text is written.
+- Added the same font guard to the cast bar text and the Edit mode labels.
+- Live in-game test is still needed.
 
 ## What's new in 0.2.28
 

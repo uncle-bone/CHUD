@@ -109,11 +109,14 @@ function M.setup(hud, api)
     f.spark:SetTexture("Interface\\CastingBar\\UI-CastingBar-Spark")
     if f.spark.SetBlendMode then pcall(f.spark.SetBlendMode, f.spark, "ADD") end
     f.spark:Hide()
+    local fp = fontPath()
     f.nameText = f.status:CreateFontString(nil, "OVERLAY")
     f.nameText:SetJustifyH("LEFT")
     f.nameText:SetWordWrap(false)
+    pcall(f.nameText.SetFont, f.nameText, fp, 12, "OUTLINE")
     f.timeText = f.status:CreateFontString(nil, "OVERLAY")
     f.timeText:SetJustifyH("RIGHT")
+    pcall(f.timeText.SetFont, f.timeText, fp, 12, "OUTLINE")
 
     return { key = key, unit = unit, label = label, frameName = name, bar = f,
       rxKey = "cast" .. (key == "player" and "" or key:sub(1, 1):upper() .. key:sub(2)) .. "RX",
@@ -505,6 +508,7 @@ function M.setup(hud, api)
       m.edges[3]:SetPoint("TOPLEFT"); m.edges[3]:SetPoint("BOTTOMLEFT"); m.edges[3]:SetWidth(1)
       m.edges[4]:SetPoint("TOPRIGHT"); m.edges[4]:SetPoint("BOTTOMRIGHT"); m.edges[4]:SetWidth(1)
       m.name = m:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+      pcall(m.name.SetFont, m.name, fontPath(), 12)
       LOC.fix(m.name, e.label)
       m.name:SetJustifyH("CENTER")
       function m.paint(held)
