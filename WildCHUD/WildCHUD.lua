@@ -6921,7 +6921,7 @@ end
 -- Faint grid lines while editing with Snap on, every other GRID step (the steps between are still snapped to),
 -- centred on the screen; the two centre lines a little brighter. WildCHUD 0.2.21: the grid is back.
 function E.drawGrid()
-  if not E.on or not db or db.editSnap == false then
+  if not E.on or not db then
     if E.gridFrame then E.gridFrame:Hide() end
     return
   end
@@ -6966,14 +6966,18 @@ function E.drawGrid()
   local kmax = math.ceil(xmax / step) + 1
   for i = kmin, kmax do
     local px = math.floor(cx + i * step * k + 0.5)
-    if i == 0 then line(px, 0, px, H, 0.75, 0.9, 1, 0.55) else line(px, 0, px, H, 0.75, 0.9, 1, 0.14) end
+    if i == 0 then line(px, 0, px, H, 0.75, 0.9, 1, 0.62)
+    elseif i % 8 == 0 then line(px, 0, px, H, 0.75, 0.9, 1, 0.28)
+    else line(px, 0, px, H, 0.75, 0.9, 1, 0.16) end
   end
   local ymin, ymax = (0 - cy) / k, (H - cy) / k
   local jmin = math.floor(ymin / step) - 1
   local jmax = math.ceil(ymax / step) + 1
   for i = jmin, jmax do
     local py = math.floor(cy + i * step * k + 0.5)
-    if i == 0 then line(0, py, W, py, 0.75, 0.9, 1, 0.55) else line(0, py, W, py, 0.75, 0.9, 1, 0.14) end
+    if i == 0 then line(0, py, W, py, 0.75, 0.9, 1, 0.62)
+    elseif i % 8 == 0 then line(0, py, W, py, 0.75, 0.9, 1, 0.28)
+    else line(0, py, W, py, 0.75, 0.9, 1, 0.16) end
   end
   for i = n + 1, #texs do texs[i]:Hide() end
 end
@@ -8389,7 +8393,7 @@ local function buildMenu()
   -- WildCHUD 0.2.6: the settings live in a scrolling page. The menu never grows taller than the screen,
   -- so every option stays reachable on small screens and at high UI scale.
   local uiH = (UIParent and UIParent:GetHeight()) or 768
-  m:SetSize(316, math.max(340, math.min(680, uiH - 100)))
+  m:SetSize(448, math.max(380, math.min(700, uiH - 80)))
   m:SetPoint("CENTER", UIParent, "CENTER", 0, 60)
   m:SetFrameStrata("DIALOG")
   m:SetMovable(true); m:EnableMouse(true); m:SetClampedToScreen(true)
@@ -8404,12 +8408,43 @@ local function buildMenu()
   m.logo:SetSize(24, 24)
   m.logo:SetPoint("TOPLEFT", m, "TOPLEFT", 12, -4)
   m.logo:SetTexture(MEDIA .. "WildCHUD_Icon.tga")
-  m.scroll = CreateFrame("ScrollFrame", "WildCHUDMenuScroll", m, "UIPanelScrollFrameTemplate")
-  m.scroll:SetPoint("TOPLEFT", m, "TOPLEFT", 8, -30)
-  m.scroll:SetPoint("BOTTOMRIGHT", m, "BOTTOMRIGHT", -26, 58)
-  m.scrollChild = CreateFrame("Frame", nil, m.scroll)
-  m.scrollChild:SetWidth(290)
-  m.scroll:SetScrollChild(m.scrollChild)
+  local function newScroll(suffix)
+    local sf = CreateFrame("ScrollFrame", "WildCHUDMenu" .. suffix .. "Scroll", m, "UIPanelScrollFrameTemplate")
+    sf:SetPoint("TOPLEFT", m, "TOPLEFT", 8, -64)
+    sf:SetPoint("BOTTOMRIGHT", m, "BOTTOMRIGHT", -26, 58)
+    local child = CreateFrame("Frame", nil, sf)
+    child:SetWidth(408)
+    sf:SetScrollChild(child)
+    return sf, child
+  end
+  m.scroll, m.scrollChild = newScroll("General")
+  m.scrollSwing, m.scrollSwingChild = newScroll("Swing")
+  m.scrollCast, m.scrollCastChild = newScroll("Cast")
+  m.tabBtns = {}
+  local function showTab(name)
+    local map = { general = m.scroll, swing = m.scrollSwing, cast = m.scrollCast }
+    for k, sf in pairs(map) do
+      if k == name then sf:Show() else sf:Hide() end
+      if sf.SetVerticalScroll then sf:SetVerticalScroll(0) end
+      if sf.UpdateScrollChildRect then sf:UpdateScrollChildRect() end
+    end
+    m.tab = name
+    for k, b in pairs(m.tabBtns) do
+      local fs = b.GetFontString and b:GetFontString()
+      if fs and fs.SetTextColor then
+        if k == name then fs:SetTextColor(1, 0.82, 0) else fs:SetTextColor(0.8, 0.8, 0.8) end
+      end
+    end
+  end
+  m.showTab = showTab
+  for i, def in ipairs({ { "general", "General" }, { "swing", "Swing timer" }, { "cast", "Cast bars" } }) do
+    local b = CreateFrame("Button", nil, m, "UIPanelButtonTemplate")
+    b:SetSize(i == 1 and 104 or 122, 22)
+    b:SetPoint("TOPLEFT", m, "TOPLEFT", i == 1 and 16 or (i == 2 and 124 or 250), -34)
+    LOC.fix(b, def[2])
+    b:SetScript("OnClick", function() showTab(def[1]) end)
+    m.tabBtns[def[1]] = b
+  end
 
   local page, y   -- the page being built and its cursor
   local function heading(text)
@@ -8436,7 +8471,7 @@ local function buildMenu()
     l:SetPoint("TOPLEFT", page, "TOPLEFT", 18, y - 6)
     LOC.fix(l, text)
     local dd = CreateFrame("DropdownButton", nil, page, "WowStyle1DropdownTemplate")
-    dd:SetWidth(150)
+    dd:SetWidth(190)
     dd:SetPoint("TOPRIGHT", page, "TOPRIGHT", -18, y)
     dd:SetupMenu(function(_, root)
       for _, c in ipairs(list) do
@@ -8602,12 +8637,12 @@ local function buildMenu()
   -- commands as edit mode's sliders, so either one moves the other (refreshMenu reads both back).
   -- 2026-11-26: col 0 or 1 is a half-width slider in that column of the line, which the caller moves past
   local function slider(lo, hi, step, cmd, fmt, cap, col)
-    local x = col == 1 and 152 or 18
+    local x = col == 1 and 224 or 18
     local c = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     c:SetPoint("TOPLEFT", page, "TOPLEFT", x, y)
     local s = CreateFrame("Slider", nil, page, "UISliderTemplateWithLabels")
-    s:SetPoint("TOPLEFT", page, "TOPLEFT", col == 1 and 160 or 30, y - 18)
-    s:SetSize(col and 100 or 230, 16)
+    s:SetPoint("TOPLEFT", page, "TOPLEFT", col == 1 and 232 or 30, y - 18)
+    s:SetSize(col and 160 or 360, 16)
     s:SetMinMaxValues(lo, hi)
     s:SetValueStep(step)
     if s.SetObeyStepOnDrag then s:SetObeyStepOnDrag(true) end
@@ -8689,7 +8724,9 @@ local function buildMenu()
     m.opacity = slider(10, 100, 5, "opacity", "%d%%", "Opacity: %d%%")
   end
 
-  -- WildCHUD 0.2.29: native swing timer and cast bar controls (original WeaponSwingTimer / PlayersCastbars looks)
+  -- WildCHUD 0.2.32: swing timer and cast bar settings live on separate wider tabs.
+  local mainPage, mainY = page, y
+  page, y = m.scrollSwingChild, -6
   heading("Swing timer")
   m.swing = check("Swing timer", function(v) quietly("swing " .. (v and "on" or "off")) end)
   m.swingMain = check("Main hand", function(v) quietly("swing main " .. (v and "on" or "off")) end, 16)
@@ -8727,8 +8764,41 @@ local function buildMenu()
   colorButton("Target", "swingColorTarget", { 0.8, 0.1, 0.1, 1 }, false, 160)
   y = y - 26
   colorButton("Target off", "swingColorTargetOff", { 0.8, 0.1, 0.1, 1 }, false, 16)
-  colorButton("Text", "swingColorText", { 1, 1, 1, 1 }, true, 160)
+  colorButton("Text", "swingColorText", { 1, 1, 1, 1 }, true, 220)
   y = y - 26
+  colorButton("Main text", "swingColorMainText", { 1, 1, 1, 1 }, true, 16)
+  colorButton("Off text", "swingColorOffText", { 1, 1, 1, 1 }, true, 220)
+  y = y - 26
+  colorButton("Target text", "swingColorTargetText", { 1, 1, 1, 1 }, true, 16)
+  y = y - 26
+
+  heading("Swing timer behavior")
+  m.swingCombined = check("Combined main/off bar", function(v) styleFlag("swingCombined", v) end)
+  m.swingOffPartial = check("Partial off-hand timer", function(v) styleFlag("swingOffPartial", v) end, 220)
+  y = y - 26
+  m.swingEnableOne = check("One-handing", function(v) styleFlag("swingEnableOne", v) end, 16)
+  m.swingEnableDual = check("Dual-wielding", function(v) styleFlag("swingEnableDual", v) end, 220)
+  y = y - 26
+  m.swingEnableTwo = check("Two-handing", function(v) styleFlag("swingEnableTwo", v) end, 16)
+  m.swingErrorPushback = check("Swing error pushback", function(v) styleFlag("swingErrorPushback", v) end, 220)
+  y = y - 26
+  m.swingShowLeft = check("Left text", function(v) styleFlag("swingShowLeft", v) end, 16)
+  m.swingShowRight = check("Right text", function(v) styleFlag("swingShowRight", v) end, 220)
+  y = y - 26
+  m.swingFadeIdle = check("Fade when idle", function(v) styleFlag("swingFadeIdle", v) end, 16)
+  m.swingQueuedColors = check("Queued colors", function(v) styleFlag("swingQueuedColors", v) end, 220)
+  y = y - 26
+  m.swingCleaveColors = check("Cleave colors", function(v) styleFlag("swingCleaveColors", v) end, 16)
+  m.swingAdvanced = check("Advanced speed scaling", function(v) styleFlag("swingAdvancedScaling", v) end, 220)
+  y = y - 26
+  m.swingInCombatAlpha = slider(0, 100, 5, "swingcombatalpha", "%d%%", "In combat: %d%%", 0)
+  m.swingPalaOffset = slider(0, 30, 1, "swingpaloff", "%d", "Paladin marker size: %d", 1)
+  y = y - 50
+  m.swingOocAlpha = slider(0, 100, 5, "swingooc", "%d%%", "Out of combat: %d%%", 0)
+  y = y - 50
+  m.swingFontFace = dropdown("Font", { { "Default", "Default" }, { "Arial Narrow", "Arial Narrow" }, { "Friz Quadrata", "Friz Quadrata" }, { "Friz Quadrata Bold", "Friz Quadrata Bold" }, { "Skull", "Skull" }, { "Morpheus", "Morpheus" }, { "Porky", "Porky" } },
+    function() return db.swingFontFace or "Default" end, function(v) db.swingFontFace = v; styleRefresh() end)
+  y = y - 4
 
   heading("Warrior swing markers")
   m.swingSlamBar = check("Slam delay", function(v) styleFlag("swingSlamBar", v) end)
@@ -8740,6 +8810,33 @@ local function buildMenu()
   m.swingSlamMs = slider(20, 500, 5, "swingslamdelay", "%d", "Slam delay: %d ms", 0)
   y = y - 50
 
+  heading("Paladin swing markers")
+  m.swingPalaTwist = check("Seal twist marker", function(v) styleFlag("swingPalaTwist", v) end)
+  m.swingPalaGCD = check("Seal twist GCD marker", function(v) styleFlag("swingPalaGCD", v) end, 220)
+  y = y - 26
+  colorButton("Twist", "swingColorPalaTwist", { 1, 0.996, 0.722, 1 }, false, 16)
+  colorButton("GCD", "swingColorPalaGCD", { 1, 0, 0, 0.8 }, true, 220)
+  y = y - 26
+
+  heading("Queued ability colors")
+  colorButton("Heroic main", "swingColorQueueMH", { 0.9, 0.6, 0.1, 1 }, false, 16)
+  colorButton("Heroic off", "swingColorQueueOH", { 0.9, 0.6, 0.1, 1 }, false, 220)
+  y = y - 26
+  colorButton("Cleave main", "swingColorCleaveMH", { 0.1, 0.8, 0.2, 1 }, false, 16)
+  colorButton("Cleave off", "swingColorCleaveOH", { 0.1, 0.8, 0.2, 1 }, false, 220)
+  y = y - 26
+  colorButton("Maul", "swingColorMaul", { 0.67, 0.47, 0.47, 1 }, false, 16)
+  colorButton("Raptor Strike", "swingColorRaptor", { 0.67, 0.83, 0.45, 1 }, false, 220)
+  y = y - 26
+  colorButton("Queued text", "swingColorQueueText", { 1, 1, 1, 1 }, true, 16)
+  colorButton("Cleave text", "swingColorCleaveText", { 1, 1, 1, 1 }, true, 220)
+  y = y - 26
+  colorButton("Maul text", "swingColorMaulText", { 1, 1, 1, 1 }, true, 16)
+  colorButton("Raptor text", "swingColorRaptorText", { 1, 1, 1, 1 }, true, 220)
+  y = y - 26
+
+  m.scrollSwingChild:SetHeight(math.max(10, -y + 14))
+  page, y = m.scrollCastChild, -6
   heading("Cast bar")
   m.castBar = check("Cast bar", function(v) quietly("castbar " .. (v and "on" or "off")) end)
   m.castTarget = check("Target", function(v) quietly("castbar target " .. (v and "on" or "off")) end, 16)
@@ -8763,7 +8860,20 @@ local function buildMenu()
   m.castText = slider(7, 24, 1, "casttext", "%d", "Cast text: %d", 0)
   m.castIconSize = slider(8, 40, 1, "casticonsize", "%d", "Icon size: %d", 1)
   y = y - 50
-  m.castAlpha = slider(15, 100, 5, "castopacity", "%d%%", "Cast opacity: %d%%")
+  m.castIconWidth = slider(8, 80, 1, "casticonwidth", "%d", "Icon width: %d", 0)
+  m.castIconHeight = slider(8, 80, 1, "casticonheight", "%d", "Icon height: %d", 1)
+  y = y - 50
+  m.castIconX = slider(-200, 200, 1, "casticonx", "%d", "Icon X offset: %d", 0)
+  m.castIconY = slider(-200, 200, 1, "casticony", "%d", "Icon Y offset: %d", 1)
+  y = y - 50
+  m.castIconMatch = check("Icon matches bar height", function(v) styleFlag("castIconMatch", v) end, 16)
+  y = y - 26
+  m.castIconSide = dropdown("Icon side", { { "left", "Left" }, { "right", "Right" } },
+    function() return db.castIconSide or "left" end, function(v) db.castIconSide = v; styleRefresh() end)
+  m.castAlpha = slider(15, 100, 5, "castopacity", "%d%%", "Cast opacity: %d%%", 0)
+  y = y - 50
+  m.castCombatAlpha = slider(15, 100, 5, "castcombatalpha", "%d%%", "In combat opacity: %d%%", 0)
+  y = y - 50
   m.castStyle = dropdown("Bar texture", { { "Blizzard", "Blizzard" }, { "Classic", "Classic" }, { "Plain", "Plain" }, { "Minimalist", "Minimalist" }, { "Cooldown Manager Bar", "Cooldown Manager" } },
     function() return db.castBarStyle or "Blizzard" end, function(v) db.castBarStyle = v; styleRefresh() end)
   m.castIconSide = dropdown("Icon side", { { "left", "Left" }, { "right", "Right" } },
@@ -8781,8 +8891,48 @@ local function buildMenu()
   y = y - 26
   heading("Cast markers")
   m.castTicks = check("Channel ticks", function(v) styleFlag("castChannelTicks", v) end, 16)
-  colorButton("Tick", "castColorTicks", { 1, 1, 1, 0.75 }, true, 160)
+  colorButton("Tick", "castColorTicks", { 1, 1, 1, 0.75 }, true, 220)
   y = y - 26
+
+  heading("Cast bar behavior")
+  m.castHideChannel = check("Hide timer while channeling", function(v) styleFlag("castHideChannel", v) end)
+  m.castShowPushback = check("Show pushback", function(v) styleFlag("castShowPushback", v) end, 220)
+  y = y - 26
+  m.castShowTarget = check("Show cast target", function(v) styleFlag("castShowTarget", v) end, 16)
+  m.castHighlight = check("Highlight casts at you", function(v) styleFlag("castHighlight", v) end, 220)
+  y = y - 26
+  m.castInterruptFeedback = check("Flash interrupted / failed", function(v) styleFlag("castInterruptFeedback", v) end, 16)
+  m.castSuccessFlash = check("Flash success", function(v) styleFlag("castSuccessFlash", v) end, 220)
+  y = y - 26
+  m.castSuccessIcon = check("Success icon", function(v) styleFlag("castSuccessIcon", v) end, 16)
+  m.castLatency = check("Latency zone", function(v) styleFlag("castLatency", v) end, 220)
+  y = y - 26
+  m.castSchoolColor = check("Spell school colors", function(v) styleFlag("castSchoolColor", v) end, 16)
+  y = y - 26
+  m.castFontFace = dropdown("Font", { { "Default", "Default" }, { "Arial Narrow", "Arial Narrow" }, { "Friz Quadrata", "Friz Quadrata" }, { "Friz Quadrata Bold", "Friz Quadrata Bold" }, { "Skull", "Skull" }, { "Morpheus", "Morpheus" }, { "Porky", "Porky" } },
+    function() return db.castFontFace or "Default" end, function(v) db.castFontFace = v; styleRefresh() end)
+  m.castQueue = slider(0, 100, 5, "castqueue", "%d%%", "Queue window: %d%%", 0)
+  colorButton("Focus", "castColorFocus", { 0, 1, 0, 1 }, false, 16)
+  colorButton("Important", "castColorImportant", { 1, 0.1, 0.9, 1 }, false, 220)
+  y = y - 26
+  colorButton("Queue", "castColorQueue", { 1, 0, 1, 0.5 }, true, 16)
+  colorButton("Latency", "castColorLatency", { 1, 0.1, 0.1, 0.55 }, true, 220)
+  y = y - 26
+  colorButton("Success", "castColorSuccess", { 0.15, 0.75, 0.25, 1 }, false, 16)
+  colorButton("Physical", "castSchoolPhysical", { 0.85, 0.75, 0.55, 1 }, false, 220)
+  y = y - 26
+  colorButton("Holy", "castSchoolHoly", { 1, 0.9, 0.4, 1 }, false, 16)
+  colorButton("Fire", "castSchoolFire", { 1, 0.45, 0.05, 1 }, false, 220)
+  y = y - 26
+  colorButton("Nature", "castSchoolNature", { 0.3, 0.9, 0.25, 1 }, false, 16)
+  colorButton("Frost", "castSchoolFrost", { 0.45, 0.8, 1, 1 }, false, 220)
+  y = y - 26
+  colorButton("Shadow", "castSchoolShadow", { 0.6, 0.35, 0.95, 1 }, false, 16)
+  colorButton("Arcane", "castSchoolArcane", { 1, 0.45, 0.95, 1 }, false, 220)
+  y = y - 26
+
+  m.scrollCastChild:SetHeight(math.max(10, -y + 14))
+  page, y = mainPage, mainY
 
   -- 2.4.0, his: "couldnt we just put layout in general and look in edit" and "edit just needs to be a tiny bar
   -- that says edit". One page, no tabs: the Look settings live in edit mode's bar now.
@@ -8856,8 +9006,7 @@ local function buildMenu()
 
   m:SetScript("OnShow", function()
     hud.menuShown = true
-    if m.scroll and m.scroll.SetVerticalScroll then m.scroll:SetVerticalScroll(0) end
-    if m.scroll and m.scroll.UpdateScrollChildRect then m.scroll:UpdateScrollChildRect() end
+    showTab(m.tab or "general")
     refreshMenu()
     if hud.wstUpdate then pcall(hud.wstUpdate) end
     if hud.castBarsUpdate then pcall(hud.castBarsUpdate) end
@@ -8927,6 +9076,31 @@ refreshMenu = function()
   if menu.castClass then menu.castClass:SetChecked(db.castClassColor ~= false) end
   if menu.castDec then menu.castDec:SetChecked(db.castDecimals ~= 0) end
   if menu.castTrunc then menu.castTrunc:SetChecked(db.castTruncateName and true or false) end
+
+  if menu.castIconMatch then menu.castIconMatch:SetChecked(db.castIconMatch == true) end
+  if menu.swingCombined then menu.swingCombined:SetChecked(db.swingCombined == true) end
+  if menu.swingOffPartial then menu.swingOffPartial:SetChecked(db.swingOffPartial ~= false) end
+  if menu.swingFadeIdle then menu.swingFadeIdle:SetChecked(db.swingFadeIdle == true) end
+  if menu.swingQueuedColors then menu.swingQueuedColors:SetChecked(db.swingQueuedColors ~= false) end
+  if menu.swingCleaveColors then menu.swingCleaveColors:SetChecked(db.swingCleaveColors ~= false) end
+  if menu.swingAdvanced then menu.swingAdvanced:SetChecked(db.swingAdvancedScaling ~= false) end
+  if menu.swingEnableOne then menu.swingEnableOne:SetChecked(db.swingEnableOne ~= false) end
+  if menu.swingEnableDual then menu.swingEnableDual:SetChecked(db.swingEnableDual ~= false) end
+  if menu.swingEnableTwo then menu.swingEnableTwo:SetChecked(db.swingEnableTwo ~= false) end
+  if menu.swingErrorPushback then menu.swingErrorPushback:SetChecked(db.swingErrorPushback == true) end
+  if menu.swingShowLeft then menu.swingShowLeft:SetChecked(db.swingShowLeft ~= false) end
+  if menu.swingShowRight then menu.swingShowRight:SetChecked(db.swingShowRight ~= false) end
+  if menu.swingPalaTwist then menu.swingPalaTwist:SetChecked(db.swingPalaTwist == true) end
+  if menu.swingPalaGCD then menu.swingPalaGCD:SetChecked(db.swingPalaGCD == true) end
+  if menu.castHideChannel then menu.castHideChannel:SetChecked(db.castHideChannel == true) end
+  if menu.castShowPushback then menu.castShowPushback:SetChecked(db.castShowPushback ~= false) end
+  if menu.castShowTarget then menu.castShowTarget:SetChecked(db.castShowTarget ~= false) end
+  if menu.castHighlight then menu.castHighlight:SetChecked(db.castHighlight ~= false) end
+  if menu.castInterruptFeedback then menu.castInterruptFeedback:SetChecked(db.castInterruptFeedback ~= false) end
+  if menu.castSuccessFlash then menu.castSuccessFlash:SetChecked(db.castSuccessFlash ~= false) end
+  if menu.castSuccessIcon then menu.castSuccessIcon:SetChecked(db.castSuccessIcon ~= false) end
+  if menu.castLatency then menu.castLatency:SetChecked(db.castLatency ~= false) end
+  if menu.castSchoolColor then menu.castSchoolColor:SetChecked(db.castSchoolColor == true) end
   if menu.stance then menu.stance:SetChecked(db.stance ~= false) end
   if menu.minimap then menu.minimap:SetChecked(db.minimap ~= false) end
   if menu.overlay then menu.overlay:SetChecked(db.overlay and true or false) end
@@ -8958,9 +9132,17 @@ refreshMenu = function()
       { menu.swingAlpha, math.floor((db.swingAlpha or 1) * 100 + 0.5) },
       { menu.swingBackAlpha, tonumber(db.swingBackAlpha) or 50 },
       { menu.swingSlamMs, tonumber(db.swingSlamDelayMs) or 100 },
+      { menu.swingOocAlpha, tonumber(db.swingOocAlpha) or 25 },
+      { menu.swingInCombatAlpha, tonumber(db.swingInCombatAlpha) or 100 },
+      { menu.swingPalaOffset, tonumber(db.swingPalaOffset) or 6 },
       { menu.castW, tonumber(db.castW) or 220 }, { menu.castH, tonumber(db.castH) or 18 },
       { menu.castText, tonumber(db.castText) or 12 }, { menu.castIconSize, tonumber(db.castIconSize) or 18 },
-      { menu.castAlpha, math.floor((db.castAlpha or 1) * 100 + 0.5) } }) do
+      { menu.castAlpha, math.floor((db.castAlpha or 1) * 100 + 0.5) },
+      { menu.castCombatAlpha, tonumber(db.castCombatAlpha) or 100 },
+      { menu.castIconWidth, tonumber(db.castIconWidth) or tonumber(db.castIconSize) or 18 },
+      { menu.castIconHeight, tonumber(db.castIconHeight) or tonumber(db.castIconSize) or 18 },
+      { menu.castIconX, tonumber(db.castIconX) or 0 }, { menu.castIconY, tonumber(db.castIconY) or 0 },
+      { menu.castQueue, math.floor((tonumber(db.castQueue) or 0.4) * 100 + 0.5) } }) do
     if s[1] then   -- no utility row on the druid
       s[1]:SetValue(s[2])
       s[1].cap:SetText(T(s[1].capFmt):format(s[2]))
@@ -9253,10 +9435,15 @@ SlashCmdList["WILDCHUD"] = function(msg)
     db.side = not (db.side ~= false); update()
     say(T(db.side and "proc and debuff bar on (%s)." or "proc and debuff bar off."):format(hud.sideDirNow()))
   elseif cmd == "swingconfig" or cmd == "swingoptions" then
-    if menu then menu:Show(); refreshMenu() end
+    if menu then menu:Show(); refreshMenu(); if menu.showTab then menu.showTab("swing") end end
     say(T("Swing timer settings are in the /chud menu."))
+  elseif cmd == "castconfig" or cmd == "castoptions" then
+    if menu then menu:Show(); refreshMenu(); if menu.showTab then menu.showTab("cast") end end
+    say(T("Cast bar settings are in the /chud menu."))
   elseif cmd == "swingwidth" or cmd == "swingheight" or cmd == "swingopacity" or cmd == "swinggap"
       or cmd == "swingfont" or cmd == "swingbackalpha" or cmd == "swingslamdelay" or cmd == "casticonsize"
+      or cmd == "swingooc" or cmd == "swingcombatalpha" or cmd == "swingpaloff" or cmd == "castqueue"
+      or cmd == "castcombatalpha" or cmd == "casticonwidth" or cmd == "casticonheight" or cmd == "casticonx" or cmd == "casticony"
       or cmd == "castwidth" or cmd == "castheight" or cmd == "casttext" or cmd == "castopacity" then
     local n = tonumber(arg)
     if n then
@@ -9267,7 +9454,16 @@ SlashCmdList["WILDCHUD"] = function(msg)
       elseif cmd == "swingfont" then db.swingFont = math.max(6, math.min(24, math.floor(n + 0.5)))
       elseif cmd == "swingbackalpha" then db.swingBackAlpha = math.max(0, math.min(100, math.floor(n + 0.5)))
       elseif cmd == "swingslamdelay" then db.swingSlamDelayMs = math.max(20, math.min(500, math.floor(n + 0.5)))
+      elseif cmd == "swingooc" then db.swingOocAlpha = math.max(0, math.min(100, math.floor(n + 0.5)))
+      elseif cmd == "swingcombatalpha" then db.swingInCombatAlpha = math.max(0, math.min(100, math.floor(n + 0.5)))
+      elseif cmd == "swingpaloff" then db.swingPalaOffset = math.max(0, math.min(30, math.floor(n + 0.5)))
       elseif cmd == "casticonsize" then db.castIconSize = math.max(8, math.min(40, math.floor(n + 0.5)))
+      elseif cmd == "castcombatalpha" then db.castCombatAlpha = math.max(15, math.min(100, math.floor(n + 0.5)))
+      elseif cmd == "casticonwidth" then db.castIconWidth = math.max(8, math.min(80, math.floor(n + 0.5)))
+      elseif cmd == "casticonheight" then db.castIconHeight = math.max(8, math.min(80, math.floor(n + 0.5)))
+      elseif cmd == "casticonx" then db.castIconX = math.max(-200, math.min(200, math.floor(n + 0.5)))
+      elseif cmd == "casticony" then db.castIconY = math.max(-200, math.min(200, math.floor(n + 0.5)))
+      elseif cmd == "castqueue" then db.castQueue = math.max(0, math.min(100, math.floor(n + 0.5))) / 100
       elseif cmd == "castwidth" then db.castW = math.max(100, math.min(600, math.floor(n + 0.5)))
       elseif cmd == "castheight" then db.castH = math.max(10, math.min(40, math.floor(n + 0.5)))
       elseif cmd == "casttext" then db.castText = math.max(7, math.min(24, math.floor(n + 0.5)))

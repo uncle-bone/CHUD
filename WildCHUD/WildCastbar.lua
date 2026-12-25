@@ -22,10 +22,80 @@ function M.setup(hud, api)
     castColorBg = { 0, 0, 0, 1 },
     castColorPlayer = { 0.95, 0.78, 0.35, 1 },
     castColorTarget = { 0, 1, 0, 1 },
+    castColorFocus = { 0, 1, 0, 1 },
     castColorProtected = { 1, 0.5, 0, 1 },
+    castColorImportant = { 1, 0.1, 0.9, 1 },
     castColorPet = { 0.4, 0.8, 1, 1 },
     castColorText = { 1, 1, 1, 1 },
     castColorTicks = { 1, 1, 1, 0.75 },
+    castColorQueue = { 1, 0, 1, 0.5 },
+    castColorLatency = { 1, 0.1, 0.1, 0.55 },
+    castColorSuccess = { 0.15, 0.75, 0.25, 1 },
+    castSchoolPhysical = { 0.85, 0.75, 0.55, 1 },
+    castSchoolHoly = { 1, 0.9, 0.4, 1 },
+    castSchoolFire = { 1, 0.45, 0.05, 1 },
+    castSchoolNature = { 0.3, 0.9, 0.25, 1 },
+    castSchoolFrost = { 0.45, 0.8, 1, 1 },
+    castSchoolShadow = { 0.6, 0.35, 0.95, 1 },
+    castSchoolArcane = { 1, 0.45, 0.95, 1 },
+  }
+  local FONT_FACES = {
+    ["Default"] = nil,
+    ["Arial Narrow"] = "Fonts\\ARIALN.TTF",
+    ["Friz Quadrata"] = "Fonts\\FRIZQT__.TTF",
+    ["Friz Quadrata Bold"] = "Fonts\\FRIZQT___CYR.TTF",
+    ["Skull"] = "Fonts\\SKULL.TTF",
+    ["Morpheus"] = "Fonts\\MORPHEUS.TTF",
+    ["Porky"] = "Fonts\\PORKY.TTF",
+  }
+  -- Spell school map from PlayersCastbars (spell ID -> school).
+  local SCHOOL_OF = {
+    [116]="frost",[10]="frost",[120]="frost",[44614]="frost",[30455]="frost",[31687]="frost",
+    [133]="fire",[11366]="fire",[2948]="fire",[2120]="fire",[2136]="fire",[11113]="fire",
+    [5143]="arcane",[30451]="arcane",[118]="arcane",[12051]="arcane",[5504]="arcane",[587]="arcane",
+    [759]="arcane",[1459]="arcane",[3561]="arcane",[3562]="arcane",[3567]="arcane",[3563]="arcane",
+    [3565]="arcane",[3566]="arcane",[10059]="arcane",[11416]="arcane",[11417]="arcane",[11418]="arcane",
+    [11419]="arcane",[11420]="arcane",
+    [686]="shadow",[689]="shadow",[1120]="shadow",[5138]="shadow",[755]="shadow",[5782]="shadow",
+    [710]="shadow",[1098]="shadow",[688]="shadow",[697]="shadow",[712]="shadow",[691]="shadow",
+    [30146]="shadow",[6201]="shadow",[693]="shadow",[2362]="shadow",[698]="shadow",[30108]="shadow",
+    [27243]="shadow",[5484]="shadow",[5697]="shadow",[126]="shadow",[132]="shadow",[1122]="shadow",
+    [18540]="shadow",[6229]="shadow",[5699]="shadow",
+    [1949]="fire",[348]="fire",[5676]="fire",[6353]="fire",[5740]="fire",[29722]="fire",
+    [585]="holy",[14914]="holy",[2054]="holy",[2050]="holy",[2060]="holy",[2061]="holy",
+    [596]="holy",[2006]="holy",[9484]="holy",[32546]="holy",[47540]="holy",[2096]="holy",
+    [8092]="shadow",[15407]="shadow",[8129]="shadow",[605]="shadow",[48045]="shadow",[34914]="shadow",
+    [32379]="shadow",[453]="shadow",
+    [403]="nature",[421]="nature",[331]="nature",[8004]="nature",[1064]="nature",[2008]="nature",
+    [51514]="nature",[2645]="nature",[556]="nature",[6196]="nature",[51505]="fire",
+    [5176]="nature",[5185]="nature",[8936]="nature",[20484]="nature",[339]="nature",[2637]="nature",
+    [740]="nature",[16914]="nature",[50464]="nature",[33786]="nature",[2908]="nature",[18960]="nature",
+    [50769]="nature",[20739]="nature",[2912]="arcane",
+    [635]="holy",[19750]="holy",[7328]="holy",[879]="holy",[2812]="holy",[24275]="holy",
+    [13819]="holy",[23214]="holy",[2878]="holy",[19740]="holy",
+    [19434]="physical",[34120]="physical",[56641]="physical",[2643]="physical",
+    [982]="nature",[136]="nature",[1515]="nature",[1513]="nature",[1002]="nature",[6197]="nature",
+    [1510]="arcane",[883]="nature",[2641]="nature",[8690]="arcane",
+  }
+  local SCHOOL_NAMES = {
+    ["fireball"] = "fire", ["frostbolt"] = "frost", ["arcane missiles"] = "arcane", ["fire blast"] = "fire",
+    ["pyroblast"] = "fire", ["scorch"] = "fire", ["flamestrike"] = "fire", ["blizzard"] = "frost", ["cone of cold"] = "frost",
+    ["frost nova"] = "frost", ["iceblock"] = "frost", ["ice block"] = "frost", ["shadow bolt"] = "shadow",
+    ["drain life"] = "shadow", ["drain soul"] = "shadow", ["health funnel"] = "shadow", ["mind flay"] = "shadow",
+    ["mind blast"] = "shadow", ["mind sear"] = "shadow", ["shadow word: pain"] = "shadow", ["shadow word: death"] = "shadow",
+    ["searing pain"] = "shadow", ["hellfire"] = "fire", ["rain of fire"] = "fire", ["soul fire"] = "fire",
+    ["immolate"] = "fire", ["corruption"] = "shadow", ["fear"] = "shadow", ["enslave demon"] = "shadow",
+    ["smite"] = "holy", ["heal"] = "holy", ["greater heal"] = "holy", ["flash heal"] = "holy", ["renew"] = "holy",
+    ["prayer of healing"] = "holy", ["holy fire"] = "holy", ["holy nova"] = "holy", ["resurrection"] = "holy",
+    ["healing touch"] = "nature", ["regrowth"] = "nature", ["wrath"] = "nature", ["starfire"] = "nature",
+    ["entangling roots"] = "nature", ["hurricane"] = "nature", ["tranquility"] = "nature", ["rebirth"] = "nature",
+    ["healing wave"] = "nature", ["lesser healing wave"] = "nature", ["chain heal"] = "nature", ["lightning bolt"] = "nature",
+    ["chain lightning"] = "nature", ["lava burst"] = "fire", ["ghost wolf"] = "nature", ["healing stream totem"] = "nature",
+    ["holy light"] = "holy", ["flash of light"] = "holy", ["exorcism"] = "holy", ["consecration"] = "holy",
+    ["hammer of wrath"] = "holy", ["lay on hands"] = "holy", ["divine intervention"] = "holy",
+    ["aimed shot"] = "physical", ["steady shot"] = "physical", ["volley"] = "physical", ["multi-shot"] = "physical",
+    ["arcane shot"] = "arcane", ["serpent sting"] = "nature", ["hibernate"] = "nature", ["revive pet"] = "nature",
+    ["evocation"] = "arcane",
   }
   -- Channel tick markers (PlayersCastbars feature): interval count for common channeled spells.
   local TICK_SPELLS = {
@@ -70,6 +140,9 @@ function M.setup(hud, api)
     return { 1, 1, 1, 1 }
   end
   local function fontPath()
+    local d = db()
+    local face = d and FONT_FACES[d.castFontFace]
+    if face then return face end
     local f = GameFontHighlight and GameFontHighlight:GetFont() or GameFontNormal and GameFontNormal:GetFont()
     return f or STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.ttf"
   end
@@ -129,6 +202,10 @@ function M.setup(hud, api)
     f.spark:SetTexture("Interface\\CastingBar\\UI-CastingBar-Spark")
     if f.spark.SetBlendMode then pcall(f.spark.SetBlendMode, f.spark, "ADD") end
     f.spark:Hide()
+    f.queue = f.status:CreateTexture(nil, "ARTWORK", nil, 3)
+    f.queue:Hide()
+    f.latency = f.status:CreateTexture(nil, "ARTWORK", nil, 4)
+    f.latency:Hide()
     local fp = fontPath()
     f.nameText = f.status:CreateFontString(nil, "OVERLAY")
     f.nameText:SetJustifyH("LEFT")
@@ -137,6 +214,10 @@ function M.setup(hud, api)
     f.timeText = f.status:CreateFontString(nil, "OVERLAY")
     f.timeText:SetJustifyH("RIGHT")
     pcall(f.timeText.SetFont, f.timeText, fp, 12, "OUTLINE")
+    f.delayText = f.status:CreateFontString(nil, "OVERLAY")
+    f.delayText:SetJustifyH("RIGHT")
+    pcall(f.delayText.SetFont, f.delayText, fp, 10, "OUTLINE")
+    pcall(f.delayText.SetTextColor, f.delayText, 1, 0.3, 0.3, 1)
     f.ticks = {}
 
     return { key = key, unit = unit, label = label, frameName = name, bar = f,
@@ -195,12 +276,16 @@ function M.setup(hud, api)
     local bh = setting("castH", 8, 60, 18)
     local ts = setting("castText", 6, 30, 12)
     local alpha = clamp(d.castAlpha, 0.15, 1, 1)
+    local incA = clamp(d.castCombatAlpha, 15, 100, 100) / 100
+    if (InCombatLockdown and plain(InCombatLockdown())) or (hud.edit and hud.edit.on) or hud.menuShown then alpha = alpha * incA end
     local iconOn = d.castIconOn ~= false
     local iconSide = d.castIconSide or "left"
-    local iconSize = setting("castIconSize", 8, 60, bh)
-    if iconSize > bh then iconSize = bh end
+    local iconW = setting("castIconWidth", 8, 80, setting("castIconSize", 8, 60, bh))
+    local iconH = d.castIconMatch == true and bh or setting("castIconHeight", 8, 80, iconW)
+    local iconDX = setting("castIconX", -200, 200, 0)
+    local iconDY = setting("castIconY", -200, 200, 0)
     local gap = iconOn and 3 or 0
-    local statusW = math.max(30, bw - (iconOn and (iconSize + gap) or 0))
+    local statusW = math.max(30, bw - (iconOn and (iconW + gap) or 0))
     local fp = fontPath()
     local tc = getColor("castColorText")
     local bg = getColor("castColorBg")
@@ -215,16 +300,16 @@ function M.setup(hud, api)
         f.status:ClearAllPoints()
         if iconSide == "right" then
           f.iconFrame:ClearAllPoints()
-          f.iconFrame:SetPoint("RIGHT", f, "RIGHT", 0, 0)
+          f.iconFrame:SetPoint("RIGHT", f, "RIGHT", iconDX, iconDY)
           f.status:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
-          f.status:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -(iconSize + gap), 0)
+          f.status:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -(iconW + gap), 0)
         else
           f.iconFrame:ClearAllPoints()
-          f.iconFrame:SetPoint("LEFT", f, "LEFT", 0, 0)
-          f.status:SetPoint("TOPLEFT", f, "TOPLEFT", iconSize + gap, 0)
+          f.iconFrame:SetPoint("LEFT", f, "LEFT", iconDX, iconDY)
+          f.status:SetPoint("TOPLEFT", f, "TOPLEFT", iconW + gap, 0)
           f.status:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0)
         end
-        f.iconFrame:SetSize(iconSize, iconSize)
+        f.iconFrame:SetSize(iconW, iconH)
       else
         f.status:ClearAllPoints()
         f.status:SetAllPoints(f)
@@ -232,12 +317,15 @@ function M.setup(hud, api)
       f.status:SetStatusBarTexture(tex)
       f.nameText:SetFont(fp, ts, "OUTLINE")
       f.timeText:SetFont(fp, ts, "OUTLINE")
+      f.delayText:SetFont(fp, math.max(8, ts - 2), "OUTLINE")
       f.nameText:SetTextColor(tc[1], tc[2], tc[3], tc[4])
       f.timeText:SetTextColor(tc[1], tc[2], tc[3], tc[4])
       f.nameText:ClearAllPoints()
       f.nameText:SetPoint("LEFT", f.status, "LEFT", 4, 0)
       f.timeText:ClearAllPoints()
       f.timeText:SetPoint("RIGHT", f.status, "RIGHT", -4, 0)
+      f.delayText:ClearAllPoints()
+      f.delayText:SetPoint("RIGHT", f.timeText, "LEFT", -3, 0)
       local fmt = d.castTimerFmt
       if fmt == nil or fmt == "auto" then fmt = (e.unit == "player") and "both" or "remaining" end
       local showTime = fmt ~= "none"
@@ -258,6 +346,26 @@ function M.setup(hud, api)
     end
   end
 
+  local function schoolColorFor(name, spellID)
+    local d = db()
+    if not d or d.castSchoolColor ~= true then return nil end
+    local school = spellID and SCHOOL_OF[spellID]
+    if not school and name then
+      if LOC.en then name = LOC.en(name) or name end
+      school = SCHOOL_NAMES[tostring(name):lower()]
+    end
+    if not school then return nil end
+    local key = "castSchool" .. school:sub(1, 1):upper() .. school:sub(2)
+    return getColor(key)
+  end
+  local function aimedAtPlayer(unit)
+    if unit ~= "target" and unit ~= "focus" then return false end
+    local tu = unit .. "target"
+    local ok, same = pcall(UnitIsUnit, tu, "player")
+    if ok and plain(same) then return true end
+    return false
+  end
+
   local function setCastColor(f, channel, notInt, unit, sample)
     local d = db()
     if not d then return end
@@ -270,20 +378,32 @@ function M.setup(hud, api)
       end
     elseif unit == "pet" then
       base = getColor("castColorPet")
+    elseif unit == "focus" then
+      base = getColor("castColorFocus")
     else
       base = getColor("castColorTarget")
     end
+    if unit == "player" and not sample then
+      local sc = schoolColorFor(f.castName, f.spellID)
+      if sc then base = sc end
+    end
     local prot = getColor("castColorProtected")
+    local imp = getColor("castColorImportant")
     local r, g, b, a
     if (unit == "target" or unit == "focus") and not sample then
-      r = pick(notInt, prot[1], base[1])
-      g = pick(notInt, prot[2], base[2])
-      b = pick(notInt, prot[3], base[3])
-      a = pick(notInt, prot[4], base[4])
+      local canKick = not pick(notInt, true, false)
+      if d.castHighlight ~= false and canKick and aimedAtPlayer(unit) then
+        r, g, b, a = imp[1], imp[2], imp[3], imp[4] or 1
+      else
+        r = pick(notInt, prot[1], base[1])
+        g = pick(notInt, prot[2], base[2])
+        b = pick(notInt, prot[3], base[3])
+        a = pick(notInt, prot[4], base[4])
+      end
       local shieldOn = d.castShield ~= false
       pcall(f.shield.SetAlpha, f.shield, pick(notInt, shieldOn and 1 or 0, 0))
     else
-      r, g, b, a = base[1], base[2], base[3], base[4]
+      r, g, b, a = base[1], base[2], base[3], base[4] or 1
       pcall(f.shield.SetAlpha, f.shield, 0)
     end
     pcall(f.status.SetStatusBarColor, f.status, r, g, b, a or 1)
@@ -312,16 +432,17 @@ function M.setup(hud, api)
   end
 
   local function readCast(unit)
-    local ok, name, _, texture, sMs, eMs, _, _, notInt = pcall(UnitCastingInfo, unit)
+    local ok, name, _, texture, sMs, eMs, _, _, notInt, sid, _, delayMs = pcall(UnitCastingInfo, unit)
     if ok then
       if name then
-        return { channel = false, name = name, texture = texture, sMs = sMs, eMs = eMs, notInt = notInt }
+        return { channel = false, name = name, texture = texture, sMs = sMs, eMs = eMs, notInt = notInt,
+          spellID = sid, delayMs = delayMs }
       end
     end
-    ok, name, _, texture, sMs, eMs, _, notInt = pcall(UnitChannelInfo, unit)
+    ok, name, _, texture, sMs, eMs, _, notInt, sid = pcall(UnitChannelInfo, unit)
     if ok then
       if name then
-        return { channel = true, name = name, texture = texture, sMs = sMs, eMs = eMs, notInt = notInt }
+        return { channel = true, name = name, texture = texture, sMs = sMs, eMs = eMs, notInt = notInt, spellID = sid }
       end
     end
     return nil
@@ -375,9 +496,10 @@ function M.setup(hud, api)
     end
   end
 
-  local function applyText(f, dur, unit)
+  local function applyText(f, dur, unit, channel)
     local d = db()
     if not d then return end
+    if channel and d.castHideChannel then f.timeText:SetText(""); return end
     local fmt = d.castTimerFmt
     if fmt == nil or fmt == "auto" then fmt = (unit == "player") and "both" or "remaining" end
     if fmt == "none" then f.timeText:SetText(""); return end
@@ -408,7 +530,7 @@ function M.setup(hud, api)
     for i = 1, n - 1 do
       local t = f.ticks[i]
       if not t then
-        t = f.status:CreateTexture(nil, "OVERLAY", nil, 8)
+        t = f.status:CreateTexture(nil, "OVERLAY", nil, 6)
         f.ticks[i] = t
       end
       t:SetColorTexture(c[1], c[2], c[3], c[4] or 0.75)
@@ -429,19 +551,193 @@ function M.setup(hud, api)
     drawTicks(f, n)
   end
 
+  local function unitNameSafe(unit)
+    if UnitName then
+      local ok, n = pcall(UnitName, unit)
+      if ok then return plain(n) end
+    end
+    if GetUnitName then
+      local ok, n = pcall(GetUnitName, unit, true)
+      if ok then return plain(n) end
+    end
+    if UnitFullName then
+      local ok, n = pcall(UnitFullName, unit)
+      if ok then return plain(n) end
+    end
+  end
+  local function targetInfoFor(e)
+    local tn, tu
+    if e.unit == "target" or e.unit == "focus" then
+      local tok = e.unit .. "target"
+      if unitExists(tok) then
+        tu = tok
+        local ok, same = pcall(UnitIsUnit, tok, "player")
+        if ok and plain(same) then tn = "You" else tn = unitNameSafe(tok) end
+      end
+    elseif e.unit == "player" then
+      local n = W.sentTarget
+      local ok, sec = pcall(api.secret, n)
+      if ok and not sec and n and n ~= "" then
+        local me = unitNameSafe("player")
+        if plain(n) == me then tn = "You" else tn = plain(n) end
+      end
+    end
+    if not tn or tn == "" then return nil end
+    local hex = "ff4040"
+    if tn ~= "You" then
+      for _, u in ipairs({ "player", "target", "focus", "mouseover", "pet" }) do
+        local un = unitNameSafe(u)
+        if un and un == tn then tu = u; break end
+      end
+      if tu then
+        local _, cls = UnitClass(tu)
+        local cc = RAID_CLASS_COLORS and cls and RAID_CLASS_COLORS[cls]
+        if cc and cc.colorStr then hex = cc.colorStr end
+      else
+        hex = "ffffd100"
+      end
+    end
+    return tn, hex
+  end
+
+  local function setCastName(f, cast, e)
+    local d = db()
+    local show = d and d.castShowTarget
+    if show == nil then show = (e.unit == "target" or e.unit == "focus") end
+    if show then
+      local tn, hex = targetInfoFor(e)
+      if tn then
+        local ok = pcall(f.nameText.SetFormattedText, f.nameText, "%s |cff" .. hex .. "> %s|r", cast.name, tn)
+        if ok then return end
+      end
+    end
+    pcall(f.nameText.SetText, f.nameText, cast.name)
+  end
+
+  local function updateOverlays(f, e, cast, total, channel, sample)
+    local d = db()
+    if not d then return end
+    local w = f.status:GetWidth()
+    if type(w) ~= "number" or w < 10 then w = f.barW or 220 end
+    local q = clamp(d.castQueue, 0, 1, 0.4)
+    if not channel and q > 0 and type(total) == "number" and total > 0 and q < total then
+      local c = getColor("castColorQueue")
+      f.queue:SetColorTexture(c[1], c[2], c[3], c[4] or 0.5)
+      f.queue:ClearAllPoints()
+      f.queue:SetPoint("TOPRIGHT", f.status, "TOPRIGHT", 0, 0)
+      f.queue:SetPoint("BOTTOMRIGHT", f.status, "BOTTOMRIGHT", 0, 0)
+      f.queue:SetWidth(math.max(1, w * q / total))
+      f.queue:Show()
+    else
+      f.queue:Hide()
+    end
+    if e.unit == "player" and d.castLatency ~= false and type(total) == "number" and total > 0 then
+      local lag
+      if sample then
+        lag = 0.1
+      elseif GetNetStats then
+        local ok, a, b, home, world = pcall(GetNetStats)
+        if ok then
+          local ms = tonumber(world) or tonumber(home)
+          if ms and ms > 0 then lag = ms / 1000 end
+        end
+      end
+      if lag and lag > 0 then
+        if lag / total > 0.9 then lag = total * 0.9 end
+        local c = getColor("castColorLatency")
+        f.latency:SetColorTexture(c[1], c[2], c[3], c[4] or 0.55)
+        f.latency:ClearAllPoints()
+        if channel then
+          f.latency:SetPoint("TOPLEFT", f.status, "TOPLEFT", 0, 0)
+          f.latency:SetPoint("BOTTOMLEFT", f.status, "BOTTOMLEFT", 0, 0)
+        else
+          f.latency:SetPoint("TOPRIGHT", f.status, "TOPRIGHT", 0, 0)
+          f.latency:SetPoint("BOTTOMRIGHT", f.status, "BOTTOMRIGHT", 0, 0)
+        end
+        f.latency:SetWidth(math.max(2, w * lag / total))
+        f.latency:Show()
+      else
+        f.latency:Hide()
+      end
+    else
+      f.latency:Hide()
+    end
+  end
+
+  local function flashBar(f, text, r, g, b, icon)
+    if not f then return end
+    local fl = f.flash
+    if not fl then
+      fl = CreateFrame("Frame", nil, UIParent)
+      if fl.SetFrameStrata then fl:SetFrameStrata("MEDIUM") end
+      fl.bg = fl:CreateTexture(nil, "BACKGROUND")
+      fl.bg:SetAllPoints()
+      fl.bg:SetTexture("Interface\\Buttons\\WHITE8x8")
+      fl.text = fl:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+      fl.text:SetPoint("CENTER")
+      pcall(fl.text.SetFont, fl.text, fontPath(), 12, "OUTLINE")
+      fl.icon = fl:CreateTexture(nil, "ARTWORK")
+      fl.icon:SetPoint("TOPLEFT", 1, -1)
+      fl.icon:SetPoint("BOTTOMLEFT", 1, 1)
+      fl.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+      fl.icon:Hide()
+      fl:SetScript("OnUpdate", function(self, el)
+        self.t = self.t + el
+        if self.t < 0.3 then return end
+        local a = 1 - (self.t - 0.3) / 0.5
+        if a <= 0 then self:Hide(); return end
+        self:SetAlpha(a)
+      end)
+      fl:Hide()
+      f.flash = fl
+    end
+    fl:ClearAllPoints()
+    fl:SetAllPoints(f)
+    fl.bg:SetVertexColor(r, g, b, 0.85)
+    fl.text:SetText(text)
+    fl.text:ClearAllPoints()
+    if icon then
+      local h = (f:GetHeight() or 16) - 2
+      fl.icon:SetWidth(math.max(8, h))
+      fl.icon:SetTexture(icon)
+      fl.icon:Show()
+      fl.text:SetPoint("LEFT", fl.icon, "RIGHT", 6, 0)
+    else
+      fl.icon:Hide()
+      fl.text:SetPoint("CENTER")
+    end
+    fl.t = 0
+    fl:SetAlpha(1)
+    fl:Show()
+  end
+
   local function showCast(e, cast, dur)
     local f = e.bar
     local changed = false
     if not f:IsShown() then f:Show(); changed = true end
     f.casting = true
-    pcall(f.nameText.SetText, f.nameText, cast.name)
+    f.castName, f.spellID, f.notInt, f.channel = cast.name, cast.spellID, cast.notInt, cast.channel
+    local total
+    if dur.GetTotalDuration then total = plain(dur:GetTotalDuration()) end
+    if type(total) ~= "number" then
+      local s, en = plain(cast.sMs), plain(cast.eMs)
+      if type(s) == "number" and type(en) == "number" and en > s then total = (en - s) / 1000 end
+    end
+    f.total = total
+    setCastName(f, cast, e)
     local texOk = pcall(f.icon.SetTexture, f.icon, cast.texture)
     if not texOk then pcall(f.icon.SetTexture, f.icon, 134400) end
     setCastColor(f, cast.channel, cast.notInt, e.unit, false)
     applyFill(f, dur, cast.channel)
-    applyText(f, dur, e.unit)
+    applyText(f, dur, e.unit, cast.channel)
     updateChannelTicks(f, cast)
+    updateOverlays(f, e, cast, total, cast.channel, false)
     local d = db()
+    if e.unit == "player" and d and d.castShowPushback ~= false and type(cast.delayMs) == "number" and cast.delayMs > 0 then
+      pcall(f.delayText.SetFormattedText, f.delayText, "+%.1f", cast.delayMs / 1000)
+    else
+      pcall(f.delayText.SetText, f.delayText, "")
+    end
     if d and d.castSparks ~= false then f.spark:Show() else f.spark:Hide() end
     return changed
   end
@@ -453,6 +749,9 @@ function M.setup(hud, api)
     f.casting = nil
     f.dur, f.timerAt = nil, nil
     pcall(f.spark.Hide, f.spark)
+    pcall(f.queue.Hide, f.queue)
+    pcall(f.latency.Hide, f.latency)
+    pcall(f.delayText.SetText, f.delayText, "")
     clearTicks(f)
     return changed
   end
@@ -519,13 +818,21 @@ function M.setup(hud, api)
         local f = e.bar
         if W.unitOn(e.unit) then
           f.casting = nil
+          f.channel = false
+          f.castName, f.spellID = SAMPLE_SPELL, nil
           f.dur, f.timerAt = nil, nil
           f.status:SetMinMaxValues(0, 1)
           f.status:SetValue(0.65)
           setCastColor(f, false, false, e.unit, true)
           pcall(f.nameText.SetText, f.nameText, LOC.spell and LOC.spell(SAMPLE_SPELL) or SAMPLE_SPELL)
           placePreview(f, e)
+          updateOverlays(f, e, nil, 2.5, false, true)
           if d.castChannelTicks ~= false then drawTicks(f, 4) else clearTicks(f) end
+          if e.unit == "player" and d.castShowPushback ~= false then
+            pcall(f.delayText.SetText, f.delayText, "+0.5")
+          else
+            pcall(f.delayText.SetText, f.delayText, "")
+          end
           pcall(f.icon.SetTexture, f.icon, 134400)
           if d.castSparks ~= false then f.spark:Show() else f.spark:Hide() end
           f:Show()
@@ -534,6 +841,9 @@ function M.setup(hud, api)
           f.dur, f.timerAt = nil, nil
           f:Hide()
           pcall(f.spark.Hide, f.spark)
+          pcall(f.queue.Hide, f.queue)
+          pcall(f.latency.Hide, f.latency)
+          pcall(f.delayText.SetText, f.delayText, "")
           clearTicks(f)
           pcall(f.shield.SetAlpha, f.shield, 0)
         end
@@ -545,6 +855,9 @@ function M.setup(hud, api)
         e.bar.casting = nil
         e.bar.dur, e.bar.timerAt = nil, nil
         pcall(e.bar.spark.Hide, e.bar.spark)
+        pcall(e.bar.queue.Hide, e.bar.queue)
+        pcall(e.bar.latency.Hide, e.bar.latency)
+        pcall(e.bar.delayText.SetText, e.bar.delayText, "")
         clearTicks(e.bar)
       end
     end
@@ -671,6 +984,48 @@ function M.setup(hud, api)
     W.bottomY = lastBottom
   end
   W.bottom = function() return W.bottomY end
+
+  -- Cast send target plus interrupt / fail / success flash events (PlayersCastbars Features).
+  local ev = CreateFrame("Frame")
+  pcall(ev.RegisterUnitEvent, ev, "UNIT_SPELLCAST_SENT", "player")
+  ev:SetScript("OnEvent", function(_, event, unit, target)
+    if event == "UNIT_SPELLCAST_SENT" then W.sentTarget = target; W.sentAt = GetTime() end
+  end)
+  for _, unit in ipairs({ "player", "target", "focus", "pet" }) do
+    local fe = CreateFrame("Frame")
+    pcall(fe.RegisterUnitEvent, fe, "UNIT_SPELLCAST_INTERRUPTED", unit)
+    if unit == "player" then pcall(fe.RegisterUnitEvent, fe, "UNIT_SPELLCAST_FAILED", unit) end
+    pcall(fe.RegisterUnitEvent, fe, "UNIT_SPELLCAST_SUCCEEDED", unit)
+    fe:SetScript("OnEvent", function(_, event)
+      local d = db()
+      if not d then return end
+      local e = W.byUnit[unit]
+      local f = e and e.bar
+      if event == "UNIT_SPELLCAST_SUCCEEDED" then
+        if d.castSuccessFlash == true and f and f:IsShown() and f.casting and not f.channel then
+          local c = getColor("castColorSuccess")
+          local icon = (d.castSuccessIcon ~= false) and f.icon and f.icon:GetTexture() or nil
+          flashBar(f, "Success", c[1], c[2], c[3], icon)
+        end
+        return
+      end
+      if event == "UNIT_SPELLCAST_INTERRUPTED" then
+        if d.castInterruptFeedback ~= false and f and f:IsShown() then
+          flashBar(f, "Interrupted", 0.8, 0.1, 0.1)
+        end
+      elseif event == "UNIT_SPELLCAST_FAILED" and unit == "player" then
+        if d.castInterruptFeedback ~= false and f and f:IsShown() then
+          local function check()
+            local ok1, c1 = pcall(UnitCastingInfo, "player")
+            local ok2, c2 = pcall(UnitChannelInfo, "player")
+            if (ok1 and c1) or (ok2 and c2) then return end
+            if f:IsShown() then flashBar(f, "Failed", 0.45, 0.45, 0.45) end
+          end
+          if C_Timer and C_Timer.After then C_Timer.After(0.05, check) else check() end
+        end
+      end
+    end)
+  end
 
   local poll = CreateFrame("Frame")
   poll.elapsed = 0
