@@ -1,4 +1,4 @@
--- WildCHUD 0.2.14. One display that follows your class and your spec.
+-- WildCHUD 0.2.15. One display that follows your class and your spec.
 -- WildCHUD is an edited copy of CHUD 0.1.15. Original code and art: LimJahey1337; see NOTICE.txt.
 -- (c) 2026 LimJahey1337, all rights reserved (see NOTICE.txt).
 -- WildCHUD's core (2026-10-23 [B]): the framework every class HUD shares, cut out of Priest HUD 0.1.1 so that one fix
@@ -41,6 +41,7 @@
 --   /chud click on|off   click-to-cast buttons in all rows; per row: click top|bottom|util on|off
 --   /chud edit          edit mode straight away (again, or Done, closes it); not in combat
 --   /chud bind          keybinds: hover a HUD icon and press a key to bind that spot; Delete clears, Escape closes
+--   /chud swing on|off  movable swing timer: main hand, off hand and ranged bars in combat (Edit mode drags it)
 
 --   /chud always on|off   on: the HUD always shows; off: only in combat
 --   /chud idlefade on|off|auto   fade the HUD when idle; auto (default): on while QuietHUD is on,
@@ -56,7 +57,7 @@
 --   (/wchud is short for /chud)
 
 local ADDON, ns = ...
-local VERSION = "0.2.14"
+local VERSION = "0.2.15"
 local _, CLASS = UnitClass("player")
 local C = ns and ns.classes and ns.classes[CLASS]   -- the class's file (Classes\*.lua): what its specs show
 if not C then return end
@@ -75,7 +76,7 @@ elseif addonLoaded("ClassHUD") then _G.WildCHUDSAOExternal = "ClassHUD" end
 -- two HUDs
 if C.standalone and addonLoaded(C.standalone) then _G.WildCHUDSAOExternal = C.standalone; return end
 
-local defaults = { x = 0, y = -140, scale = 1.3, locked = true, shown = true, theme = "wild", gap = 6, mirrors = true, showAlways = true, nametags = true, nameSize = 7, opacity = 1, spec = "auto", overlay = true, side = true, comboStyle = "bar", minimap = true }   -- Druid HUD 2.4.6's, less its druid settings; 0.2.0: spec; 0.1.3: overlay (Clearcasting); personal: side (extra bar), comboStyle (combo row look)
+local defaults = { x = 0, y = -140, scale = 1.3, locked = true, shown = true, theme = "wild", gap = 6, mirrors = true, showAlways = true, nametags = true, nameSize = 7, opacity = 1, spec = "auto", overlay = true, side = true, swing = true, comboStyle = "bar", minimap = true }   -- Druid HUD 2.4.6's, less its druid settings; 0.2.0: spec; 0.1.3: overlay (Clearcasting); personal: side (extra bar), comboStyle (combo row look)
 -- WildCHUD 0.1.0 (Druid, 2026-10-23 [B]): Druid HUD's own settings for a class file that switches its pieces on: the
 -- Caster HUD pick (healer, balance) in place of the spec (C.forms), the floating combo points (C.pips)
 if C.forms then defaults.spec, defaults.healer, defaults.balance = nil, "auto", "auto" end
@@ -1299,6 +1300,27 @@ local function applyTheme(name)
     local rc, ec = theme.rimColor or { 0.42, 0.42, 0.45, 1 }, theme.edgeColor or { 0, 0, 0, 0.95 }
     b.rim:SetColorTexture(rc[1], rc[2], rc[3], rc[4]); b.edge:SetColorTexture(ec[1], ec[2], ec[3], ec[4])
     if theme.barGloss then b.gloss:SetTexture(theme.barGloss); b.gloss:Show() else b.gloss:Hide() end
+  end
+  if hud.swing and hud.swing.rows then   -- WildCHUD 0.2.15: the swing timer bars wear the theme too
+    for _, row in ipairs(hud.swing.rows) do
+      local b = row.bar
+      local stex = theme.comboAtlas or theme.barTex or "Interface\\TargetingFrame\\UI-StatusBar"
+      b:SetStatusBarTexture(stex)
+      b:SetStatusBarColor(row.color[1], row.color[2], row.color[3], 1)
+      b.back:ClearAllPoints()
+      if theme.backAtlas then
+        b.back:SetAtlas(theme.backAtlas); b.back:SetVertexColor(1, 1, 1, 1)
+        b.back:SetPoint("TOPLEFT", -1, 1); b.back:SetPoint("BOTTOMRIGHT", 1, -1)
+      else
+        local c = theme.barBack; b.back:SetColorTexture(c[1], c[2], c[3], c[4]); b.back:SetAllPoints()
+      end
+      if theme.frameAtlas then b.frame:SetAtlas(theme.frameAtlas); b.frame:Show() else b.frame:Hide() end
+      b.edge:SetShown(theme.barEdge and true or false)
+      b.rim:SetShown(theme.barEdge and true or false)
+      local rc, ec = theme.rimColor or { 0.42, 0.42, 0.45, 1 }, theme.edgeColor or { 0, 0, 0, 0.95 }
+      b.rim:SetColorTexture(rc[1], rc[2], rc[3], rc[4]); b.edge:SetColorTexture(ec[1], ec[2], ec[3], ec[4])
+      if theme.barGloss then b.gloss:SetTexture(theme.barGloss); b.gloss:Show() else b.gloss:Hide() end
+    end
   end
   paintBar(manaBar, 0)
   paintBar(hpBar, "health")
@@ -4860,6 +4882,340 @@ hud.sideUpdate = function(hasTarget)
   end
 end
 
+---------------------------------------------------------------------------------------------
+-- Swing timer (WildCHUD 0.2.15): a movable timer for each weapon that can swing. Forever's
+-- PLAYER_SWING event gives the real swing length (haste, resets and extra attacks included).
+-- The bar runs on the client's own timer (SetTimerDuration) and its countdown on a duration
+-- text binding, so no Lua runs per frame. Rows: Main Hand, Off Hand, Ranged (when a weapon
+-- speed is reported). The frame sits in the HUD container and Edit mode's blue box drags it;
+-- its offset from the HUD's top centre is saved in db.swingRX / db.swingRY.
+---------------------------------------------------------------------------------------------
+hud.swing = {}
+hud.swing.setup = function()
+  local S = hud.swing
+  S.W, S.H, S.GAP, S.GRACE, S.SAMPLE = 300, 12, 2, 0.25, "1.2"
+  S.types = (Enum and Enum.PlayerSwingType) or { MainHand = 0, OffHand = 1, Ranged = 2 }
+  local order = { S.types.MainHand or 0, S.types.OffHand or 1, S.types.Ranged or 2 }
+  S.order = order
+  local f = CreateFrame("Frame", "WildCHUDSwingTimer", hud)
+  S.frame = f
+  f:SetSize(S.W, S.H)
+  f:Hide()
+  S.rows, S.byKind = {}, {}
+
+  local durOK = C_DurationUtil and C_DurationUtil.CreateDuration and Enum and Enum.StatusBarInterpolation and Enum.StatusBarTimerDirection
+  local formatter
+  if C_StringUtil and C_StringUtil.CreateNumericRuleFormatter and Enum and Enum.NumericRuleFormatRounding then
+    local ok, fm = pcall(function()
+      local x = C_StringUtil.CreateNumericRuleFormatter()
+      x:AddBreakpoint({ threshold = 0, step = 0.1, rounding = Enum.NumericRuleFormatRounding.Up, format = "%.1f" })
+      return x
+    end)
+    if ok then formatter = fm end
+  end
+
+  local defs = {
+    { kind = order[1], label = "Main Hand", color = { 1, 0.76, 0.28 } },
+    { kind = order[2], label = "Off Hand", color = { 0.68, 0.80, 1 } },
+    { kind = order[3], label = "Ranged", color = { 0.45, 0.92, 0.52 } },
+  }
+  for i, def in ipairs(defs) do
+    local b = CreateFrame("StatusBar", nil, f)
+    b:SetSize(S.W, S.H)
+    b:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
+    b:SetStatusBarColor(def.color[1], def.color[2], def.color[3])
+    b:SetMinMaxValues(0, 1)
+    b:SetValue(0)
+    b.back = b:CreateTexture(nil, "BACKGROUND")
+    b.back:SetAllPoints()
+    b.back:SetColorTexture(0, 0, 0, 0.6)
+    b.edge = b:CreateTexture(nil, "BACKGROUND", nil, -2)
+    b.edge:SetPoint("TOPLEFT", -2, 2); b.edge:SetPoint("BOTTOMRIGHT", 2, -2)
+    b.edge:SetColorTexture(0, 0, 0, 0.95); b.edge:Hide()
+    b.rim = b:CreateTexture(nil, "BACKGROUND", nil, -1)
+    b.rim:SetPoint("TOPLEFT", -1, 1); b.rim:SetPoint("BOTTOMRIGHT", 1, -1)
+    b.rim:SetColorTexture(0.42, 0.42, 0.45, 1); b.rim:Hide()
+    b.gloss = b:CreateTexture(nil, "OVERLAY", nil, -8)
+    b.gloss:SetAllPoints(); b.gloss:Hide()
+    b.frame = b:CreateTexture(nil, "OVERLAY", nil, -7)
+    b.frame:SetPoint("TOPLEFT", -2, 2); b.frame:SetPoint("BOTTOMRIGHT", 2, -2)
+    b.frame:Hide()
+    b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    b.text:SetPoint("RIGHT", b, "RIGHT", -4, 0)
+    b.text:SetText("")
+    b.tag = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    b.tag:SetPoint("LEFT", b, "LEFT", 4, 0)
+    b.tag:SetText(def.label)
+    b.tag:SetTextColor(1, 1, 1, 0.85)
+    local row = { kind = def.kind, label = def.label, color = def.color, bar = b, time = b.text }
+    if durOK and b.SetTimerDuration then
+      local ok, dur = pcall(C_DurationUtil.CreateDuration)
+      if ok then row.durObj = dur end
+    end
+    if row.durObj and formatter and C_DurationUtil.CreateDurationTextBinding then
+      local ok, bind = pcall(C_DurationUtil.CreateDurationTextBinding)
+      if ok and bind then
+        pcall(bind.SetFontString, bind, b.text)
+        pcall(bind.SetDuration, bind, row.durObj)
+        pcall(bind.SetFormatter, bind, formatter)
+        pcall(bind.SetZeroDurationText, bind, "")
+        pcall(bind.SetExpiredText, bind, "")
+        pcall(bind.SetEnabled, bind, false)
+        row.binding = bind
+      end
+    end
+    S.rows[i] = row
+    S.byKind[def.kind] = row
+  end
+
+  local function tick()
+    local any, now = false, GetTime()
+    for _, row in ipairs(S.rows) do
+      if row.live and row.fallback and row.ends and row.swing then
+        any = true
+        local left = row.ends - now
+        if left < 0 then left = 0 end
+        row.bar:SetValue(1 - left / row.swing)
+        row.time:SetText(left > 0 and string.format("%.1f", math.ceil(left * 10 - 1e-6) / 10) or "")
+      end
+    end
+    if not any then f:SetScript("OnUpdate", nil) end
+  end
+
+  local function clear(row)
+    row.live, row.ends, row.swing, row.fallback = nil, nil, nil, nil
+    if row.endTimer then row.endTimer:Cancel(); row.endTimer = nil end
+    if row.binding then row.binding:SetEnabled(false) end
+    row.time:SetText("")
+    if row.durObj then
+      row.durObj:SetTimeFromStart(GetTime() - 1, 1)
+      row.bar:SetTimerDuration(row.durObj, Enum.StatusBarInterpolation.Immediate, Enum.StatusBarTimerDirection.RemainingTime)
+    end
+    row.bar:SetValue(0)
+  end
+
+  local function start(row, dur)
+    if row.endTimer then row.endTimer:Cancel(); row.endTimer = nil end
+    row.sample, row.idle = nil, nil
+    local now = GetTime()
+    row.live, row.ends, row.swing = true, now + dur, dur
+    if row.durObj then
+      row.durObj:SetTimeFromStart(now, dur)
+      row.bar:SetTimerDuration(row.durObj, Enum.StatusBarInterpolation.Immediate, Enum.StatusBarTimerDirection.ElapsedTime)
+      if row.binding then row.binding:SetEnabled(true) end
+      row.fallback = nil
+    else
+      row.bar:SetValue(0)
+      row.time:SetText(string.format("%.1f", dur))
+      row.fallback = true
+      f:SetScript("OnUpdate", tick)
+    end
+    row.onEnd = row.onEnd or function()
+      row.endTimer = nil
+      if not row.live then return end
+      clear(row)
+      S.update()
+    end
+    row.endTimer = C_Timer.NewTimer(dur + S.GRACE, row.onEnd)
+  end
+
+  local function hideMover()
+    local m = S.mover
+    if m then m:Hide(); if m.hide then m.hide:Hide() end end
+  end
+
+  local function place(n)
+    local h = n * S.H + math.max(0, n - 1) * S.GAP
+    local rx, ry = S.rx, S.ry
+    if type(rx) ~= "number" then rx = 0 end
+    if type(ry) ~= "number" then ry = -((hud:GetHeight() or 182) + 8 + h / 2) end
+    S.w, S.h = S.W, h
+    S.rx, S.ry = rx, ry
+    f:SetSize(S.W, h)
+    f:ClearAllPoints()
+    f:SetPoint("CENTER", hud, "TOP", rx, ry)
+  end
+
+  local function editFit()
+    local m = S.mover
+    if not m then
+      m = CreateFrame("Frame", nil, f)
+      m:SetFrameLevel((hud:GetFrameLevel() or 0) + 42)
+      m.fill = m:CreateTexture(nil, "BACKGROUND"); m.fill:SetAllPoints()
+      m.edges = {}
+      for i = 1, 4 do m.edges[i] = m:CreateTexture(nil, "BORDER") end
+      m.edges[1]:SetPoint("TOPLEFT"); m.edges[1]:SetPoint("TOPRIGHT"); m.edges[1]:SetHeight(1)
+      m.edges[2]:SetPoint("BOTTOMLEFT"); m.edges[2]:SetPoint("BOTTOMRIGHT"); m.edges[2]:SetHeight(1)
+      m.edges[3]:SetPoint("TOPLEFT"); m.edges[3]:SetPoint("BOTTOMLEFT"); m.edges[3]:SetWidth(1)
+      m.edges[4]:SetPoint("TOPRIGHT"); m.edges[4]:SetPoint("BOTTOMRIGHT"); m.edges[4]:SetWidth(1)
+      m.name = m:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+      LOC.fix(m.name, "Swing timer")
+      m.name:SetJustifyH("CENTER")
+      function m.paint(held)
+        local r, g, b = 0.25, 0.6, 1
+        if held then r, g, b = 1, 0.82, 0 end
+        m.fill:SetColorTexture(r, g, b, 0.28)
+        m.name:SetTextColor(r, g, b)
+        for i = 1, 4 do m.edges[i]:SetColorTexture(r, g, b, 1) end
+      end
+      m.paint(false)
+      m:EnableMouse(true)
+      m:SetScript("OnMouseDown", function(self, btn)
+        if btn ~= "LeftButton" or not (hud.edit and hud.edit.on) then return end
+        local x, y = GetCursorPosition()
+        self.from = { x, y, S.rx or 0, S.ry or 0 }
+        self.paint(true)
+        self:SetScript("OnUpdate", function()
+          local fr = self.from
+          if not fr then return end
+          local cx, cy = GetCursorPosition()
+          local sc = f:GetEffectiveScale() or 1
+          db.swingRX = hud.edit.snap(fr[3] + (cx - fr[1]) / sc)
+          db.swingRY = hud.edit.snap(fr[4] + (cy - fr[2]) / sc)
+          S.update()
+        end)
+      end)
+      m:SetScript("OnMouseUp", function(self)
+        if not self.from then return end
+        self:SetScript("OnUpdate", nil)
+        self.from = nil
+        self.paint(false)
+        S.update()
+      end)
+      m.hide = CreateFrame("CheckButton", nil, f, "UICheckButtonTemplate")
+      m.hide:SetSize(22, 22)
+      m.hide:SetFrameLevel((hud:GetFrameLevel() or 0) + 43)
+      m.hide.label = m.hide:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+      m.hide.label:SetPoint("LEFT", m.hide, "RIGHT", 0, 1)
+      LOC.fix(m.hide.label, "Hide")
+      m.hide:SetScript("OnClick", function(self)
+        db.swing = not (self:GetChecked() and true or false)
+        S.update()
+        if hud.edit and hud.edit.fit then hud.edit.fit() end
+        if hud.refreshMenuNow then hud.refreshMenuNow() end
+      end)
+      S.mover = m
+    end
+    m:ClearAllPoints()
+    m:SetPoint("TOPLEFT", f, "TOPLEFT", -6, 6)
+    m:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 6, -6)
+    m.name:ClearAllPoints()
+    m.name:SetPoint("BOTTOM", f, "TOP", 0, 4)
+    m.hide:ClearAllPoints()
+    m.hide:SetPoint("BOTTOMLEFT", f, "TOPRIGHT", 4, -4)
+    m.hide:SetChecked(db and db.swing == false)
+    m:Show(); m.hide:Show()
+  end
+
+  S.update = function()
+    if not db then return end
+    local edit = hud.edit and hud.edit.on
+    local play = db.swing ~= false
+    S.rx = type(db.swingRX) == "number" and db.swingRX or nil
+    S.ry = type(db.swingRY) == "number" and db.swingRY or nil
+    if not play and not edit then
+      for _, row in ipairs(S.rows) do
+        if row.live or row.sample or row.idle then clear(row) end
+        row.sample, row.idle = nil, nil
+        row.bar:Hide()
+      end
+      f:Hide(); hideMover()
+      return
+    end
+    if edit then
+      for _, row in ipairs(S.rows) do if row.live then clear(row) end end
+    end
+    local combat = hud.inCombat or (InCombatLockdown and InCombatLockdown()) or false
+    local list = {}
+    for i, kind in ipairs(S.order) do
+      local row = S.byKind[kind]
+      if row then
+        local show
+        if edit then show = (i == 1) or row.live or row.speed ~= nil
+        elseif play then show = row.live ~= nil or (combat and row.speed ~= nil) end
+        if show then list[#list + 1] = row end
+      end
+    end
+    for i, row in ipairs(list) do
+      local b = row.bar
+      b:ClearAllPoints()
+      b:SetPoint("TOPLEFT", f, "TOPLEFT", 0, -(i - 1) * (S.H + S.GAP))
+      b:Show()
+      if edit then
+        if not row.sample then
+          clear(row)
+          row.sample = true
+          b:SetValue(1)
+          row.time:SetText(S.SAMPLE)
+        end
+      elseif not row.live then
+        if row.sample then row.sample = nil; clear(row) end
+        if not row.idle then clear(row); row.idle = true end
+      else
+        row.idle = nil
+      end
+    end
+    for _, row in ipairs(S.rows) do
+      local keep = false
+      for _, r in ipairs(list) do if r == row then keep = true; break end end
+      if not keep then
+        row.bar:Hide()
+        if row.live then clear(row) end
+        if row.sample or row.idle then row.sample, row.idle = nil, nil; clear(row) end
+      end
+    end
+    if #list == 0 then f:Hide(); hideMover(); return end
+    place(#list)
+    f:Show()
+    if edit then
+      editFit()
+      if hud.edit and hud.edit.fit then hud.edit.fit() end
+    else
+      hideMover()
+    end
+  end
+
+  hud.swingUpdate = S.update
+  hud.swingOnEvent = function(dur, kind)
+    local d, k = plain(dur), plain(kind)
+    if type(d) ~= "number" or d <= 0 or d ~= d or d == math.huge then return end
+    if type(k) ~= "number" then return end
+    local row = S.byKind[k]
+    if not row or not db or not db.shown or db.swing == false then return end
+    if hud.edit and hud.edit.on then return end
+    if row.speed == nil then row.speed = d end
+    start(row, d)
+    S.update()
+  end
+  hud.swingRefresh = function(restart)
+    if type(UnitAttackSpeed) ~= "function" then return end
+    local ok, mh, oh, ranged = pcall(UnitAttackSpeed, "player")
+    if not ok then return end
+    local function put(kind, v)
+      v = plain(v)
+      if type(v) == "number" and v > 0 and v == v and v < math.huge then
+        local row = S.byKind[kind]
+        if row then row.speed = v end
+      end
+    end
+    put(S.order[1], mh); put(S.order[2], oh); put(S.order[3], ranged)
+    if restart then
+      for _, row in ipairs(S.rows) do
+        if row.live and row.speed and not (hud.edit and hud.edit.on) then start(row, row.speed) end
+      end
+    end
+    S.update()
+  end
+  hud.swingDead = function()
+    local any = false
+    for _, row in ipairs(S.rows) do
+      if row.live then clear(row); any = true end
+    end
+    if any then S.update() end
+  end
+end
+hud.swing.setup()
+
 local function update()
   if not db or not db.shown then
     if hud.hideAllClicks then hud.hideAllClicks() end
@@ -5016,6 +5372,7 @@ local function update()
   hud.mirApply()     -- a heal over time's own-or-target choice follows the target
   hud.cc.update(mode)   -- 0.1.3: Clearcasting's brackets
   if hud.sideUpdate then hud.sideUpdate(hasTarget) end   -- personal: extra bar for procs and passive target debuffs
+  if hud.swingUpdate then hud.swingUpdate() end   -- WildCHUD 0.2.15: the movable swing timer
 
   -- 2.4.0: the low-mana warning is gone. Forever hides mana from add-ons in combat, so it could only
   -- fire out of combat, under a mana bar already showing the percentage. His: "setting a command for
@@ -6028,6 +6385,13 @@ function E.box()
     r = math.max(r, hud.sideRX + sw / 2 + 6)
     top = math.max(top, hud.sideRY + sh / 2 + 6)
     b = math.min(b, hud.sideRY - sh / 2 - 6)
+  end
+  if hud.swing and hud.swing.frame and hud.swing.frame:IsShown() and type(hud.swing.rx) == "number" and type(hud.swing.ry) == "number" then
+    local sw, sh = hud.swing.w or 300, hud.swing.h or 12
+    l = math.min(l, hud.swing.rx - sw / 2 - 6)
+    r = math.max(r, hud.swing.rx + sw / 2 + 6)
+    top = math.max(top, hud.swing.ry + sh / 2 + 6)
+    b = math.min(b, hud.swing.ry - sh / 2 - 6)
   end
   return l, r, top, b
 end
@@ -7803,6 +8167,7 @@ local function buildMenu()
   if not C.NO_UTIL then m.util = check("Show Utility Row", function(v) quietly("utility " .. (v and "on" or "off")) end) end
   -- Personal addition: the extra proc and passive-debuff bar (the same /chud side)
   m.side = check("Proc and debuff bar", function(v) quietly("side " .. (v and "on" or "off")) end)
+  m.swing = check("Swing timer", function(v) quietly("swing " .. (v and "on" or "off")) end)   -- WildCHUD 0.2.15
   m.minimap = check("Show minimap button", function(v) quietly("minimap " .. (v and "on" or "off")) end)
   -- 0.1.3: Druid HUD's box (the same /chud overlay): the brackets, or Plain's icon
   if C.clearcasting and not C.forms then m.overlay = check("Track Clearcasting procs", function(v) quietly("overlay " .. (v and "on" or "off")) end) end
@@ -8029,6 +8394,7 @@ refreshMenu = function()
   if menu.shiftMarks then menu.shiftMarks:SetChecked(db.shiftMarks and true or false) end
   if menu.util then menu.util:SetChecked(hud.utilAll()) end
   if menu.side then menu.side:SetChecked(db.side ~= false) end
+  if menu.swing then menu.swing:SetChecked(db.swing ~= false) end
   if menu.minimap then menu.minimap:SetChecked(db.minimap ~= false) end
   if menu.overlay then menu.overlay:SetChecked(db.overlay and true or false) end
   if menu.pips then menu.pips:SetChecked(db.pips ~= false) end   -- Druid HUD 2.4.6
@@ -8075,6 +8441,7 @@ refreshMenu = function()
       MODES[db.spec] and "" or T(" (auto)")))
   end
 end
+hud.refreshMenuNow = refreshMenu
 
 
 -- 2.4.10: a new language takes effect at once (the menu's Language box, /chud language): the labels that stay,
@@ -8341,6 +8708,14 @@ SlashCmdList["WILDCHUD"] = function(msg)
   elseif cmd == "side" then
     db.side = not (db.side ~= false); update()
     say(T(db.side and "proc and debuff bar on (%s)." or "proc and debuff bar off."):format(hud.sideDirNow()))
+  elseif cmd == "swing" and (arg == "on" or arg == "off") then
+    db.swing = arg == "on"
+    if hud.swingUpdate then hud.swingUpdate() end
+    say(T(arg == "on" and "swing timer on." or "swing timer off."))
+  elseif cmd == "swing" then
+    db.swing = not (db.swing ~= false)
+    if hud.swingUpdate then hud.swingUpdate() end
+    say(T(db.swing and "swing timer on." or "swing timer off."))
   elseif cmd == "minimap" and (arg == "on" or arg == "off") then
     db.minimap = arg == "on"
     if hud.minimapUpdate then hud.minimapUpdate() end
@@ -8489,6 +8864,9 @@ if hud.healUpdate then pcall(f.RegisterUnitEvent, f, "UNIT_HEAL_PREDICTION", "pl
 f:RegisterUnitEvent("UNIT_AURA", "player", "target")
 f:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
 f:RegisterUnitEvent("UNIT_SPELLCAST_SENT", "player")
+pcall(f.RegisterEvent, f, "PLAYER_SWING")   -- WildCHUD 0.2.15: swing timer
+pcall(f.RegisterEvent, f, "WEAPON_SLOT_CHANGED")
+pcall(f.RegisterUnitEvent, f, "UNIT_ATTACK_SPEED", "player")
 f:SetScript("OnEvent", function(self, event, a1, a2, a3, a4)
   if event == "ADDON_LOADED" then
     if a1 ~= ADDON then return end
@@ -8551,6 +8929,7 @@ f:SetScript("OnEvent", function(self, event, a1, a2, a3, a4)
     hud.syncCustom()   -- personal addition: load the saved custom tracked icons
     if hud.minimapUpdate then hud.minimapUpdate() end   -- WildCHUD 0.2.6
     if not db.shown then hud:Hide() end
+    if hud.swingRefresh then hud.swingRefresh() end
     return
   end
   if not db then return end
@@ -8558,7 +8937,13 @@ f:SetScript("OnEvent", function(self, event, a1, a2, a3, a4)
       or event == "SPELLS_CHANGED" or event == "PLAYER_ENTERING_WORLD" then
     hud.itemGen = (hud.itemGen or 0) + 1
   end
-  if event == "UNIT_POWER_FREQUENT" then
+  if event == "PLAYER_SWING" then
+    if hud.swingOnEvent then hud.swingOnEvent(a1, a2) end
+    return
+  elseif event == "UNIT_ATTACK_SPEED" or event == "WEAPON_SLOT_CHANGED" then
+    if hud.swingRefresh then hud.swingRefresh(event == "WEAPON_SLOT_CHANGED") end
+    return
+  elseif event == "UNIT_POWER_FREQUENT" then
     onManaChanged()
     hud.requestUpdate()
     return
@@ -8602,6 +8987,7 @@ f:SetScript("OnEvent", function(self, event, a1, a2, a3, a4)
     hud.abc.n, hud.abc.at = 0, nil
     wipe(castTimers)   -- 2.1.33, his: "a death ends combat so the timers should decay upon death"
     pendingCast = nil
+    if hud.swingDead then hud.swingDead() end
   elseif event == "CVAR_UPDATE" then
     if a1 == nil or a1 == "displaySpellActivationOverlays" then hud.muteGameAlerts() end
   elseif event == "BAG_UPDATE_DELAYED" or (C.imbue and event == "PLAYER_EQUIPMENT_CHANGED") then
@@ -8615,6 +9001,7 @@ f:SetScript("OnEvent", function(self, event, a1, a2, a3, a4)
     scanSpellbook()
     hud.mirScanBook()
     hud.readTalents()
+    if hud.swingRefresh then hud.swingRefresh() end
     currentMode = nil
     regen.last = nil
     hud.rangesDirty = true
