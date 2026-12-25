@@ -400,30 +400,38 @@ function M.setup(hud, api)
     return changed
   end
 
-  local originalBlizz = {}
+  local function wantHideBlizz(unit)
+    local d = db()
+    return d and d.castOn ~= false and d.castHideBlizz ~= false and W.unitOn(unit)
+  end
   local function hookBlizz(name, unit)
     local fr = _G[name]
     if not (fr and fr.HookScript) or fr._wildchudCastHook then return end
     fr._wildchudCastHook = true
-    originalBlizz[name] = true
     fr:HookScript("OnShow", function(self)
-      local d = db()
-      if d and d.castOn ~= false and d.castHideBlizz ~= false and W.unitOn(unit) then
+      if wantHideBlizz(unit) then
         pcall(self.SetAlpha, self, 0)
         if self.SetScale then pcall(self.SetScale, self, 0.01) end
       end
     end)
   end
-  hookBlizz("TargetFrameSpellBar", "target")
-  hookBlizz("FocusFrameSpellBar", "focus")
   local function restoreBlizz(name, unit)
     local fr = _G[name]
     if not fr then return end
-    local d = db()
-    if d and (d.castOn == false or d.castHideBlizz == false or not W.unitOn(unit)) then
+    if not wantHideBlizz(unit) then
       pcall(fr.SetAlpha, fr, 1)
       if fr.SetScale then pcall(fr.SetScale, fr, 1) end
     end
+  end
+  local function syncBlizz()
+    hookBlizz("PlayerCastingBarFrame", "player")
+    hookBlizz("CastingBarFrame", "player")
+    hookBlizz("TargetFrameSpellBar", "target")
+    hookBlizz("FocusFrameSpellBar", "focus")
+    restoreBlizz("PlayerCastingBarFrame", "player")
+    restoreBlizz("CastingBarFrame", "player")
+    restoreBlizz("TargetFrameSpellBar", "target")
+    restoreBlizz("FocusFrameSpellBar", "focus")
   end
 
   local function placePreview(f, e)
@@ -447,10 +455,7 @@ function M.setup(hud, api)
     applyStyle()
     local edit = hud.edit and hud.edit.on
     local preview = edit or (hud.menuShown and true) or false
-    hookBlizz("TargetFrameSpellBar", "target")
-    hookBlizz("FocusFrameSpellBar", "focus")
-    restoreBlizz("TargetFrameSpellBar", "target")
-    restoreBlizz("FocusFrameSpellBar", "focus")
+    syncBlizz()
     if preview then
       W.wasPreview = true
       for _, e in ipairs(W.list) do

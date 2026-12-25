@@ -4433,6 +4433,12 @@ hud.armForm = function(form, rects, idx)
   end
   return vis
 end
+hud.refreshClicks = function()
+  if InCombatLockdown and InCombatLockdown() then return end
+  if hud.edit and hud.edit.on then return end
+  hud.clickSig, hud.clickNext, hud.clickArmKey = nil, nil, nil
+  if hud.ensureClicks then pcall(hud.ensureClicks, true) end
+end
 hud.ensureClicks = function(force)
   if InCombatLockdown and InCombatLockdown() then return end
   if hud.edit and hud.edit.on then hud.hideAllClicks(); return end
@@ -5418,7 +5424,7 @@ local function update()
   -- fire out of combat, under a mana bar already showing the percentage. His: "setting a command for
   -- something that does nothing doesnt need to be honored" - its command went with it.
   local wt = #warnings > 0 and table.concat(warnings, "   ") or ""
-  if hud.warnLast ~= wt then hud.warnLast = wt; warnText:SetText(wt) end
+  if hud.warnLast ~= wt then hud.warnLast = wt; warnText:SetText(wt); if hud.edit and hud.edit.on then hud.edit.fit() end end
   if not inCombat and hud.ensureClicks then pcall(hud.ensureClicks) end   -- personal addition: place/arm the click buttons for every form
   drawSpark()
 end
@@ -6143,7 +6149,7 @@ function E.rectOfFrame(fr)
   local w = (fr:GetWidth() or 0) * fs / hs
   local h = (fr:GetHeight() or 0) * fs / hs
   local x = (cx * fs - hx * hs) / hs
-  local y = (cy * fs - hy * hs) / hs + (hud:GetHeight() or 182) / 2
+  local y = (cy * fs - hy * hs) / hs - (hud:GetHeight() or 182) / 2
   return { cx = x, cy = y, l = x - w / 2, r = x + w / 2, b = y - h / 2, t = y + h / 2 }
 end
 -- WildCHUD 0.2.21: the real visible box of a piece, in HUD units from the HUD's top centre.
@@ -6170,6 +6176,19 @@ function E.pieceRect(piece, mover)
     for i = 1, n do
       local s = list[i]
       if s and s:IsShown() and not hud.iconFloat(s.def) then u = join(u, s) end
+    end
+  elseif piece == "warn" then
+    local r = E.rectOfFrame(warnText)
+    if r then
+      local tw = warnText:GetStringWidth() or 0
+      if tw > 1 then
+        local w = math.max(24, tw + 8)
+        r.l, r.r = r.cx - w / 2, r.cx + w / 2
+      elseif mover and mover:IsShown() then
+        local mr = E.rectOfFrame(mover)
+        if mr then r = mr end
+      end
+      u = r
     end
   end
   if not u and mover and mover:IsShown() then u = E.rectOfFrame(mover) end
@@ -6412,6 +6431,12 @@ function hud.arrange(top, bottom, util)
   if E.pieceHidden("top") then wipe(top) end
   if E.pieceHidden("util") then wipe(util) end
   if E.pieceHidden("bottom") then wipe(bottom) end
+  local R = E.mine("removed")
+  if R then
+    for _, list in ipairs({ top, util, bottom }) do
+      for i = #list, 1, -1 do if R[hud.iconKey(list[i])] then table.remove(list, i) end end
+    end
+  end
   for _, list in ipairs({ top, util, bottom }) do   -- 0.3.8: always asked, an icon can start hidden
     for i = #list, 1, -1 do if E.isHidden(list[i]) then table.remove(list, i) end end
   end
@@ -6752,7 +6777,9 @@ function E.fit()
   if M.util then row(M.util, utilSlots, #activeUtil, "util") end   -- WildCHUD 0.1.0 (Druid): NO_UTIL builds no util box
   row(M.bottom, rowSlots, #activeRow, "bottom")
   M.warn:ClearAllPoints()
-  M.warn:SetPoint("BOTTOM", warnText, "BOTTOM", 0, -3); M.warn:SetSize(170, 20)
+  local ww = math.floor(warnText:GetStringWidth() or 0)
+  M.warn:SetPoint("BOTTOM", warnText, "BOTTOM", 0, -3)
+  if ww > 1 then M.warn:SetSize(math.max(40, ww + 12), 20) else M.warn:SetSize(170, 20) end
   M.warn:Show()
   -- the container is the HUD's own spot, so it stays put when the bars (which carry the frame) change sockets
   local g = E.grip()
@@ -6920,31 +6947,43 @@ function E.drawGrid()
   for i = n + 1, #texs do texs[i]:Hide() end
 end
 
--- Right-click an icon while editing: take it off the bars for good. A custom tracked icon leaves the
--- tracked list; an icon added from another spec or a racial is unticked; the spec's own is hidden.
+-- Right-click or drag off every row while editing: take it off the bars for good. A custom tracked
+-- icon leaves the tracked list; a racial or an icon added from another spec is unticked; the spec's own
+-- is removed for this form (Reset brings it back).
 function E.removeIcon(s)
   local def = s and s.def
   if not def or not E.on then return end
   local f, key = hud.layoutForm(), hud.iconKey(def)
   local S = E.mine("sockets")
-  if S and S.float and S.float[key] then
-    S.float[key] = nil
-    if not next(S.float) then S.float = nil end
+  if S then
+    if S.float and S.float[key] then
+      S.float[key] = nil
+      if not next(S.float) then S.float = nil end
+    end
+    for _, rk in ipairs({ "top", "util", "bottom" }) do
+      local list = S[rk]
+      if list then
+        for i = #list, 1, -1 do if list[i] == key then table.remove(list, i) end end
+        if #list == 0 then S[rk] = nil end
+      end
+    end
     E.tidy("sockets")
   end
   local H = E.mine("hidden")
+  if H and H[key] ~= nil then H[key] = nil; E.tidy("hidden") end
   if def.custom then
-    if H then H[key] = nil; E.tidy("hidden") end
     hud.removeCustom(f, def.name)
     if E.addFrame and E.addFrame:IsShown() then E.paintAdd() end
     return
   end
   local e = E.catalogue().byKey[hud.addKey(def)]
   if e and (e.home == "racial" or not E.catalogue().native[f][e.key]) and E.isAdded(e.key) then
-    if H then H[key] = nil; E.tidy("hidden") end
     E.setAdded(e.key, false)
   else
-    E.toggleHide(key)
+    local R = E.mine("removed", true)
+    R[key] = true
+    currentMode = nil; update(); hud.applyLayout()
+    if E.on then E.fit() end
   end
 end
 
@@ -6972,7 +7011,7 @@ end
 -- form is back Lock is usable again (his catch, 2026-10-10: moved the container, hit Reset, and Lock still greyed).
 -- The other forms keep theirs (his catch, 2026-10-10: the container "hearing outside calls").
 function E.reset()
-  for _, k in ipairs({ "sockets", "pieceHidden", "hidden", "added" }) do
+  for _, k in ipairs({ "sockets", "pieceHidden", "hidden", "added", "removed" }) do
     if db[k] then db[k][hud.layoutForm()] = nil; E.tidy(k) end
   end
   currentMode = nil; update(); hud.applyLayout()
@@ -7220,7 +7259,7 @@ function E.copyAll()
     for k, x in pairs(v) do c[k] = copy(x) end
     return c
   end
-  for _, k in ipairs({ "sockets", "pieceHidden", "hidden", "added" }) do
+  for _, k in ipairs({ "sockets", "pieceHidden", "hidden", "added", "removed" }) do
     local mine = db[k] and db[k][f]
     db[k] = nil
     if mine then
@@ -7650,6 +7689,7 @@ function E.stop()
   setLocked(db.locked)
   hud.clickSig, hud.clickNext, hud.clickArmKey = nil, nil, nil   -- personal addition: re-measure the click buttons after editing
   currentMode = nil; update()
+  if hud.refreshClicks then hud.refreshClicks() end
   if hud.castBarsUpdate then pcall(hud.castBarsUpdate) end
 end
 
@@ -7929,6 +7969,7 @@ function S.import(code)
   if not t then return false, why end
   db.x, db.y = t.pos[1], t.pos[2]
   db.sockets, db.hidden, db.pieceHidden, db.added = t.sockets, t.hidden, t.pieceHidden, t.added
+  db.removed = nil
   db.layout, db.free = nil, nil
   if hud.hasEditLayout() then setLocked(true) end
   currentMode = nil
@@ -8774,11 +8815,13 @@ local function buildMenu()
     refreshMenu()
     if hud.wstUpdate then pcall(hud.wstUpdate) end
     if hud.castBarsUpdate then pcall(hud.castBarsUpdate) end
+    if hud.refreshClicks then hud.refreshClicks() end
   end)
   m:HookScript("OnHide", function()
     hud.menuShown = false
     if hud.wstUpdate then pcall(hud.wstUpdate) end
     if hud.castBarsUpdate then pcall(hud.castBarsUpdate) end
+    if hud.refreshClicks then hud.refreshClicks() end
   end)
   m:Hide()
   return m

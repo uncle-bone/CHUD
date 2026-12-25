@@ -1,8 +1,8 @@
 # WildCHUD
 
-> **[Download WildCHUD 0.2.29 - Latest Stable](https://github.com/uncle-bone/CHUD/releases/download/v0.2.29/WildCHUD-0.2.29.zip)** ([release notes](https://github.com/uncle-bone/CHUD/releases/tag/v0.2.29))
+> **[Download WildCHUD 0.2.30 - Latest Stable](https://github.com/uncle-bone/CHUD/releases/download/v0.2.30/WildCHUD-0.2.30.zip)** ([release notes](https://github.com/uncle-bone/CHUD/releases/tag/v0.2.30))
 
-**Latest stable release: WildCHUD 0.2.29 for World of Warcraft Forever (interface 16001).** The package contains one install folder: `WildCHUD`. The swing timer and cast bars are native WildCHUD features now; they are not separate add-ons and they have no separate settings windows.
+**Latest stable release: WildCHUD 0.2.30 for World of Warcraft Forever (interface 16001).** The package contains one install folder: `WildCHUD`. The swing timer and cast bars are native WildCHUD features now; they are not separate add-ons and they have no separate settings windows.
 
 WildCHUD is a class HUD addon for WoW Forever, based on CHUD 0.1.15 by LimJahey1337. One movable display follows your spec: health and power bars, your spec's moves, your damage over time on the target, the procs your talents give, a utility row you can switch on, timers that keep running in combat, a native swing timer, native cast bars, a movable stance / aura bar, your class's buff reminders, and SpellActivationOverlay proc alerts built in. Supported classes: Priest, Hunter, Mage, Paladin, Warrior, Rogue, Shaman, Warlock and Druid.
 
@@ -12,7 +12,15 @@ Original CHUD code and art are (c) LimJahey1337, all rights reserved. See `WildC
 
 Install the `WildCHUD` folder from the ZIP into your `Interface/AddOns` folder. Do not install the ZIP file itself. Remove or disable any old separate `WeaponSwingTimer` or `PlayersCastbars` add-on folders, or you will get two timers and two cast bars.
 
-- [WildCHUD 0.2.29](https://github.com/uncle-bone/CHUD/releases/download/v0.2.29/WildCHUD-0.2.29.zip)
+- [WildCHUD 0.2.30](https://github.com/uncle-bone/CHUD/releases/download/v0.2.30/WildCHUD-0.2.30.zip)
+
+## What's new in 0.2.30
+
+- Fixed Edit mode snapping for every element: HUD pieces, the warning line, swing timer bars, cast bars, the stance / aura bar and the proc / debuff bar now all snap to each other. The HUD-top coordinate origin was reversed, so native bars snapped to the wrong place, and the warning line now has a real snap box that matches its text width.
+- Fixed **Hide Blizzard bars** for the player cast bar. The add-on now hides `PlayerCastingBarFrame` and `CastingBarFrame` as well as the target and focus cast bars, hooks their show events, and restores them when the setting is turned off.
+- Fixed clickable buttons turning off after settings or Edit mode opened. The menu now re-arms click-to-cast buttons when it opens and closes, and leaving Edit mode re-arms them again, so they work without `/reload`.
+- Fixed dragging an icon off every row. The icon is now removed from the bar for this form instead of staying greyed in place. Right-click uses the same removal. Reset or Reset all brings removed spec icons back.
+- Live in-game test is still needed.
 
 ## What's new in 0.2.29
 
