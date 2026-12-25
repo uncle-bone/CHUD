@@ -213,18 +213,23 @@ function M.setup(hud, api)
     hCast = newHelper("hunterCast", 5)
   end
   -- Shaman weave assist (SuperSwingTimer): safe-cast marker, cast spark and Windfury ICD bar on the main-hand bar.
+  -- The Windfury and energy tick strips use OVERLAY sublevel 1, the lowest allowed: above the bar fill, below the sparks.
   local r1 = W.rows[1]
-  r1.weaveMark = r1.bar:CreateTexture(nil, "OVERLAY", nil, 6)
-  r1.weaveMark:SetColorTexture(0.45, 0.75, 1, 1)
-  r1.weaveMark:Hide()
-  r1.weaveSpark = r1.bar:CreateTexture(nil, "OVERLAY", nil, 7)
-  r1.weaveSpark:SetTexture(MEDIA .. "Spark")
-  if r1.weaveSpark.SetBlendMode then pcall(r1.weaveSpark.SetBlendMode, r1.weaveSpark, "ADD") end
-  r1.weaveSpark:Hide()
-  r1.wfBar = r1.bar:CreateTexture(nil, "OVERLAY", nil, 5)
-  r1.wfBar:Hide()
-  r1.etBar = r1.bar:CreateTexture(nil, "OVERLAY", nil, 5)
-  r1.etBar:Hide()
+  if W.playerClass == "SHAMAN" then
+    r1.weaveMark = r1.bar:CreateTexture(nil, "OVERLAY", nil, 6)
+    r1.weaveMark:SetColorTexture(0.45, 0.75, 1, 1)
+    r1.weaveMark:Hide()
+    r1.weaveSpark = r1.bar:CreateTexture(nil, "OVERLAY", nil, 7)
+    r1.weaveSpark:SetTexture(MEDIA .. "Spark")
+    if r1.weaveSpark.SetBlendMode then pcall(r1.weaveSpark.SetBlendMode, r1.weaveSpark, "ADD") end
+    r1.weaveSpark:Hide()
+    r1.wfBar = r1.bar:CreateTexture(nil, "OVERLAY", nil, 1)
+    r1.wfBar:Hide()
+  end
+  if hasEnergyTick then
+    r1.etBar = r1.bar:CreateTexture(nil, "OVERLAY", nil, 1)
+    r1.etBar:Hide()
+  end
 
   local tf = CreateFrame("Frame", "WildCHUDTargetSwingBar", hud)
   tf:EnableMouse(false); tf:Hide()
@@ -829,7 +834,7 @@ function M.setup(hud, api)
       "PLAYER_ENTERING_WORLD", "PLAYER_STARTED_MOVING", "PLAYER_STOPPED_MOVING", "START_AUTOREPEAT_SPELL", "STOP_AUTOREPEAT_SPELL" }) do
     pcall(ev.RegisterEvent, ev, en)
   end
-  for _, en in ipairs({ "UNIT_SPELLCAST_SENT", "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_STOP", "UNIT_SPELLCAST_SUCCEEDED",
+  for _, en in ipairs({ "UNIT_AURA", "UNIT_SPELLCAST_SENT", "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_STOP", "UNIT_SPELLCAST_SUCCEEDED",
       "UNIT_SPELLCAST_FAILED", "UNIT_SPELLCAST_FAILED_QUIET", "UNIT_SPELLCAST_INTERRUPTED" }) do
     pcall(ev.RegisterUnitEvent, ev, en, "player")
   end
@@ -901,6 +906,11 @@ function M.setup(hud, api)
       end
       applyStyle()
       if W.update then pcall(W.update) end
+    elseif event == "UNIT_AURA" then
+      -- Buff-driven helper bars wake the swing frame when its update loop is idle (for example Shield Block out of combat).
+      if (hShield or hSlice) and not f:GetScript("OnUpdate") then
+        if W.update then pcall(W.update) end
+      end
     elseif event == "UNIT_SPELLCAST_SENT" then
       W.sentTarget = a2
       local q = queueKindFor(a4)
@@ -1120,6 +1130,20 @@ function M.setup(hud, api)
     end
   end
 
+  -- Buff-driven helper bars (Shield Block, Slice & Dice): true while one should show, also when no swing row is live.
+  local function helperBuffActive(d)
+    if not d or not auraLeft then return false end
+    if hShield and d.swingShieldBlock ~= false then
+      local rem = auraLeft(SHIELD_NAMES)
+      if type(rem) == "number" and rem > 0 then return true end
+    end
+    if hSlice and d.swingSliceDice ~= false then
+      local rem = auraLeft(SLICE_NAMES)
+      if type(rem) == "number" and rem > 0 then return true end
+    end
+    return false
+  end
+
   -- Class helper bars under the swing rows (SuperSwingTimer): Shield Block, Slice & Dice, Hunter cast clip
   -- bar and the energy tick bar. Returns true while any helper bar is shown (keeps the tick loop alive).
   local function updateHelpers(now, elapsed)
@@ -1312,7 +1336,15 @@ function M.setup(hud, api)
         end
       end
     end
-    if not any then f:SetScript("OnUpdate", nil) end
+    if not any then
+      f:SetScript("OnUpdate", nil)
+      -- Helper-only display (Shield Block or Slice & Dice out of combat): drop the empty container when it ends.
+      if not preview then
+        local rowShown = false
+        for _, row in ipairs(W.rows) do if row.bar:IsShown() then rowShown = true; break end end
+        if not rowShown then f:Hide() end
+      end
+    end
   end
 
   local function startRow(row, dur)
@@ -1450,7 +1482,15 @@ function M.setup(hud, api)
     elseif W.rows[1].offSpark and not (combined and W.rows[1].live) then
       W.rows[1].offSpark:Hide()
     end
-    if not layoutRows(f, W.rows, shown) then f:Hide() else f:Show() end
+    if layoutRows(f, W.rows, shown) then
+      f:Show()
+    elseif (not preview) and helperBuffActive(d) then
+      -- Buff-driven helper bar with no swing row: keep the empty container up so the helper strip can show.
+      f:SetSize(math.max(1, W.bw), 1)
+      f:Show()
+    else
+      f:Hide()
+    end
     if preview then
       f:SetScript("OnUpdate", nil)
       for _, o in ipairs(helpers) do o.bar:Hide() end

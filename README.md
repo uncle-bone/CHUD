@@ -1,8 +1,8 @@
 # WildCHUD
 
-> **[Download WildCHUD 0.2.35 - Latest Stable](https://github.com/uncle-bone/CHUD/releases/download/v0.2.35/WildCHUD-0.2.35.zip)** ([release notes](https://github.com/uncle-bone/CHUD/releases/tag/v0.2.35))
+> **[Download WildCHUD 0.2.36 - Latest Stable](https://github.com/uncle-bone/CHUD/releases/download/v0.2.36/WildCHUD-0.2.36.zip)** ([release notes](https://github.com/uncle-bone/CHUD/releases/tag/v0.2.36))
 
-**Latest stable release: WildCHUD 0.2.35 for World of Warcraft Forever (interface 16001).** The package contains one install folder: `WildCHUD`. The swing timer and cast bars are native WildCHUD features now; they are not separate add-ons and they have no separate settings windows.
+**Latest stable release: WildCHUD 0.2.36 for World of Warcraft Forever (interface 16001).** The package contains one install folder: `WildCHUD`. The swing timer and cast bars are native WildCHUD features now; they are not separate add-ons and they have no separate settings windows.
 
 WildCHUD is a class HUD addon for WoW Forever. One movable display follows your spec: health and power bars, your spec's moves, your damage over time on the target, the procs your talents give, a utility row you can switch on, timers that keep running in combat, a native swing timer, native cast bars, a movable stance / aura bar, your class's buff reminders, and SpellActivationOverlay proc alerts built in. Supported classes: Priest, Hunter, Mage, Paladin, Warrior, Rogue, Shaman, Warlock and Druid.
 
@@ -10,8 +10,16 @@ WildCHUD is a class HUD addon for WoW Forever. One movable display follows your 
 
 Install the `WildCHUD` folder from the ZIP into your `Interface/AddOns` folder. Do not install the ZIP file itself. Remove or disable any old separate `WeaponSwingTimer` or `PlayersCastbars` add-on folders, or you will get two timers and two cast bars.
 
-- [WildCHUD 0.2.35](https://github.com/uncle-bone/CHUD/releases/download/v0.2.35/WildCHUD-0.2.35.zip)
+- [WildCHUD 0.2.36](https://github.com/uncle-bone/CHUD/releases/download/v0.2.36/WildCHUD-0.2.36.zip)
 - [WildCHUD 0.2.33](https://github.com/uncle-bone/CHUD/releases/download/v0.2.33/WildCHUD-0.2.33.zip)
+
+## What's new in 0.2.36
+
+- Fixed the 0.2.35 load error `StatusBar:CreateTexture(): Sublevel must be between -8 and 7` (WildSwingTimer.lua:224). The Shaman Windfury ICD bar and the Rogue / Druid energy tick bar now use a valid texture level.
+- The Windfury ICD strip and the energy tick strip now draw under the swing spark, so they no longer cover it.
+- Shield Block and Slice & Dice bars now show out of combat too, and wake up as soon as the buff is applied, not only when a swing starts.
+- Fixed the version text inside the addon: the menu title, `/chud status` and the load message now say 0.2.36 instead of 0.2.29.
+- Live in-game test is still needed.
 
 ## What's new in 0.2.35
 
