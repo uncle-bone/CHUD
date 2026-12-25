@@ -1,4 +1,4 @@
--- WildCHUD 0.2.24. One display that follows your class and your spec.
+-- WildCHUD 0.2.25. One display that follows your class and your spec.
 -- WildCHUD is an edited copy of CHUD 0.1.15. Original code and art: LimJahey1337; see NOTICE.txt.
 -- (c) 2026 LimJahey1337, all rights reserved (see NOTICE.txt).
 -- WildCHUD's core (2026-10-23 [B]): the framework every class HUD shares, cut out of Priest HUD 0.1.1 so that one fix
@@ -61,7 +61,7 @@
 --   (/wchud is short for /chud)
 
 local ADDON, ns = ...
-local VERSION = "0.2.24"
+local VERSION = "0.2.25"
 local _, CLASS = UnitClass("player")
 local C = ns and ns.classes and ns.classes[CLASS]   -- the class's file (Classes\*.lua): what its specs show
 if not C then return end

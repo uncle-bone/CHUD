@@ -1,8 +1,8 @@
 # WildCHUD
 
-> **[Download WildCHUD 0.2.24 - Latest Stable](https://github.com/uncle-bone/CHUD/releases/download/v0.2.24/WildCHUD-0.2.24.zip)** ([release notes](https://github.com/uncle-bone/CHUD/releases/tag/v0.2.24))
+> **[Download WildCHUD 0.2.25 - Latest Stable](https://github.com/uncle-bone/CHUD/releases/download/v0.2.25/WildCHUD-0.2.25.zip)** ([release notes](https://github.com/uncle-bone/CHUD/releases/tag/v0.2.25))
 
-**Latest stable release: WildCHUD 0.2.24 for World of Warcraft Forever (interface 16001).** The package contains one install folder: `WildCHUD`. The swing timer from WeaponSwingTimer and the cast bar from PlayersCastbars are built into WildCHUD; they are not separate add-ons.
+**Latest stable release: WildCHUD 0.2.25 for World of Warcraft Forever (interface 16001).** The package contains one install folder: `WildCHUD`. The swing timer from WeaponSwingTimer and the cast bar from PlayersCastbars are built into WildCHUD; they are not separate add-ons.
 
 WildCHUD is a class HUD addon for WoW Forever, based on CHUD 0.1.15 by LimJahey1337. One movable display follows your spec: health and power bars, your spec's moves, your damage over time on the target, the procs your talents give, a utility row you can switch on, timers that keep running in combat, the built-in WeaponSwingTimer swing timer, the built-in PlayersCastbars cast bar, a movable stance / aura bar, your class's buff reminders, and SpellActivationOverlay proc alerts built in. Supported classes: Priest, Hunter, Mage, Paladin, Warrior, Rogue, Shaman, Warlock and Druid.
 
@@ -12,7 +12,13 @@ Original CHUD code and art are (c) LimJahey1337, all rights reserved. See `WildC
 
 Install the `WildCHUD` folder from the ZIP into your `Interface/AddOns` folder. Do not install the ZIP file itself. Remove or disable any old separate `WeaponSwingTimer` or `PlayersCastbars` add-on folders, or you will get two timers and two cast bars.
 
-- [WildCHUD 0.2.24](https://github.com/uncle-bone/CHUD/releases/download/v0.2.24/WildCHUD-0.2.24.zip)
+- [WildCHUD 0.2.25](https://github.com/uncle-bone/CHUD/releases/download/v0.2.25/WildCHUD-0.2.25.zip)
+
+## What's new in 0.2.25
+
+- Fixed the combat log event registration error. The swing timer now registers that event after the world loads, or after combat ends.
+- Fixed the target swing timer errors in combat. It now detects secret attack-speed values and keeps the last known speed instead of comparing secret numbers.
+- Live in-game test is still needed.
 
 ## What's new in 0.2.24
 

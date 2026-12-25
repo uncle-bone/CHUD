@@ -53,6 +53,12 @@ target.offSpeed = 2
 target.off_weapon_id = GetInventoryItemID("target", 17)
 target.hasOffhand = false
 target.offSpeedChanged = false
+target.mainSpeedSecret = false
+target.offSpeedSecret = false
+
+local function IsSecret(v)
+    return issecretvalue and issecretvalue(v) or false
+end
 
 -- Values pertaining to UI sizing for quicker access
 ---@type Frame|StatusBar|Texture
@@ -141,49 +147,51 @@ function target.OnAttackSpeedChanged()
 end
 
 function target.UpdateMainWeaponSpeed()
-    if UnitExists("target") then
-        -- Handle the nil when first selecting target
-        if target.mainSpeed then
-            target.mainSpeedPrev = target.mainSpeed
-        else
-            target.mainSpeedPrev, _ = UnitAttackSpeed("target")
-        end
-        -- Update the weapon speed
-        target.mainSpeed, _ = UnitAttackSpeed("target")
-        if target.mainSpeed ~= target.mainSpeedPrev then
-            target.mainSpeedChanged = true
-        else
-            target.mainSpeedChanged = false
-        end
-        main_bar:SetMinMaxValues(0, target.mainSpeed)
+    if not UnitExists("target") then return end
+    local speed = UnitAttackSpeed("target")
+    if IsSecret(speed) then
+        target.mainSpeedSecret = true
+        target.mainSpeedChanged = false
+        return
     end
+    target.mainSpeedSecret = false
+    if not speed or speed == 0 then
+        target.mainSpeedChanged = false
+        return
+    end
+    if target.mainSpeed then
+        target.mainSpeedPrev = target.mainSpeed
+    else
+        target.mainSpeedPrev = speed
+    end
+    target.mainSpeed = speed
+    target.mainSpeedChanged = target.mainSpeed ~= target.mainSpeedPrev
+    main_bar:SetMinMaxValues(0, target.mainSpeed)
 end
 
 function target.UpdateOffWeaponSpeed()
-    if UnitExists("target") then
-        -- Handle the nil when first selecting target
-        if target.offSpeed then
-            target.offSpeedPrev = target.offSpeed
-        else
-            _, target.offSpeedPrev = UnitAttackSpeed("target")
-        end
-        -- Update the weapon speed
-        _, target.offSpeed = UnitAttackSpeed("target")
-        -- Check to see if we have an off-hand
-        if (not target.offSpeed) or (target.offSpeed == 0) then
-            target.hasOffhand = false
-        else
-            target.hasOffhand = true
-        end
-        if target.offSpeed ~= target.offSpeedPrev then
-            target.offSpeedChanged = true
-        else
-            target.offSpeedChanged = false
-        end
-        if target.hasOffHand then
-            off_bar:SetMinMaxValues(0, target.offSpeed)
-        end
+    if not UnitExists("target") then return end
+    local _, speed = UnitAttackSpeed("target")
+    if IsSecret(speed) then
+        target.offSpeedSecret = true
+        target.offSpeedChanged = false
+        return
     end
+    target.offSpeedSecret = false
+    if not speed or speed == 0 then
+        target.hasOffhand = false
+        target.offSpeedChanged = false
+        return
+    end
+    if target.offSpeed then
+        target.offSpeedPrev = target.offSpeed
+    else
+        target.offSpeedPrev = speed
+    end
+    target.offSpeed = speed
+    target.hasOffhand = true
+    target.offSpeedChanged = target.offSpeed ~= target.offSpeedPrev
+    off_bar:SetMinMaxValues(0, target.offSpeed)
 end
 
 local function swingHandler(isOffHand)
@@ -297,7 +305,7 @@ function target.UpdateOffSparkDisplay()
 end
 
 function target.UpdateMainSwingTimer(elapsed)
-    if settings.enabled and UnitExists("target") then
+    if settings.enabled and UnitExists("target") and not IsSecret(target.mainSpeed) and not IsSecret(target.mainSwingTimer) then
         local mainSpeed = target.mainSpeed
 
         target.mainSwingTimer = min(target.mainSwingTimer + elapsed, target.mainSpeed)
@@ -314,7 +322,7 @@ function target.UpdateMainSwingTimer(elapsed)
 end
 
 function target.UpdateOffSwingTimer(elapsed)
-    if settings.enabled and UnitExists("target") and target.hasOffhand then
+    if settings.enabled and UnitExists("target") and target.hasOffhand and not IsSecret(target.offSpeed) and not IsSecret(target.offSwingTimer) then
         local offSpeed = target.offSpeed
 
         target.offSwingTimer = min(target.offSwingTimer + elapsed, target.offSpeed)
@@ -335,7 +343,7 @@ end
 --[[============================================================================================]]--
 function target.UpdateVisualsOnUpdate()
     local frame = target.frame
-    if settings.enabled and UnitExists("target") then
+    if settings.enabled and UnitExists("target") and not IsSecret(target.mainSpeed) and not IsSecret(target.mainSwingTimer) then
         if not frame:IsShown() then
             target.UpdateVisualsOnSettingsChange()
         end

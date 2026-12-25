@@ -56,6 +56,15 @@ end
 
 frame:RegisterEvent("ADDON_LOADED")
 
+-- WildCHUD 0.2.25: the combat log event is protected during the load screen and in combat.
+-- Register it after login, and again when combat ends if needed.
+local combatlog_loader = CreateFrame("Frame")
+combatlog_loader:RegisterEvent("PLAYER_ENTERING_WORLD")
+combatlog_loader:RegisterEvent("PLAYER_REGEN_ENABLED")
+combatlog_loader:SetScript("OnEvent", function()
+    if core.RegisterCombatLog then core.RegisterCombatLog() end
+end)
+
 core.events = {
     "PLAYER_IN_COMBAT_CHANGED",
     "PLAYER_ENTER_COMBAT",
@@ -161,29 +170,41 @@ else
 end
 
 function core.RegisterEvents()
-    core.pending_events = core.pending_events or {}
     for _, event in ipairs(core.events) do
-        if InCombatLockdown and InCombatLockdown() and event == "COMBAT_LOG_EVENT_UNFILTERED" then
-            core.pending_events[event] = true
-        elseif not core.pending_events[event] then
+        if event ~= "COMBAT_LOG_EVENT_UNFILTERED" then
             frame:RegisterEvent(event)
         end
     end
-    for event in pairs(core.pending_events) do
-        if not (InCombatLockdown and InCombatLockdown()) then
-            frame:RegisterEvent(event)
-            core.pending_events[event] = nil
-        end
+end
+
+local function inCombat()
+    if InCombatLockdown and InCombatLockdown() then return true end
+    if UnitAffectingCombat and UnitAffectingCombat("player") then return true end
+    return false
+end
+
+function core.RegisterCombatLog()
+    if core.combatlog_registered then return end
+    if inCombat() then return end
+    local function try()
+        return pcall(frame.RegisterEvent, frame, "COMBAT_LOG_EVENT_UNFILTERED")
     end
-    if next(core.pending_events) then
-        if not core.event_ticker then
-            core.event_ticker = C_Timer.NewTicker(0.25, function()
-                core.RegisterEvents()
-                if not next(core.pending_events) then
-                    if core.event_ticker then core.event_ticker:Cancel(); core.event_ticker = nil end
-                end
-            end)
-        end
+    if try() then
+        core.combatlog_registered = true
+        return
+    end
+    if not core.combatlog_ticker then
+        core.combatlog_tries = 0
+        core.combatlog_ticker = C_Timer.NewTicker(1, function()
+            if core.combatlog_registered or inCombat() then return end
+            core.combatlog_tries = (core.combatlog_tries or 0) + 1
+            if try() then
+                core.combatlog_registered = true
+                core.combatlog_ticker:Cancel(); core.combatlog_ticker = nil
+            elseif core.combatlog_tries >= 15 then
+                core.combatlog_ticker:Cancel(); core.combatlog_ticker = nil
+            end
+        end)
     end
 end
 
@@ -194,6 +215,7 @@ function frame:OnAddonLoaded()
     self:UnregisterEvent("ADDON_LOADED")
     self:SetScript("OnUpdate", CoreFrame_OnUpdate)
     core.RegisterEvents()
+    C_Timer.After(1, function() core.RegisterCombatLog() end)
 
     profiles.LoadProfiles()
     core.LoadAllSettings()
