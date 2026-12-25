@@ -1,4 +1,4 @@
--- WildCHUD 0.2.25. One display that follows your class and your spec.
+-- WildCHUD 0.2.26. One display that follows your class and your spec.
 -- WildCHUD is an edited copy of CHUD 0.1.15. Original code and art: LimJahey1337; see NOTICE.txt.
 -- (c) 2026 LimJahey1337, all rights reserved (see NOTICE.txt).
 -- WildCHUD's core (2026-10-23 [B]): the framework every class HUD shares, cut out of Priest HUD 0.1.1 so that one fix
@@ -42,9 +42,9 @@
 --   /chud edit          edit mode straight away (again, or Done, closes it); not in combat
 --   /chud bind          keybinds: hover a HUD icon and press a key to bind that spot; Delete clears, Escape closes
 --   /chud swing on|off  movable swing timer bars in combat (Edit mode drags them)
---   /chud swingconfig   WildCHUD Swing Timer settings (also in the /chud menu)
+--   /chud swingconfig   open /chud (swing timer settings are in the menu)
 --   /chud castbar on|off  built-in cast bar on or off
---   /chud castconfig    WildCHUD Castbar settings (also in the /chud menu)
+--   /chud castconfig    open /chud (cast bar settings are in the menu)
 --   /chud stance on|off  movable stance / aura bar: stances, forms, auras and aspects (Edit mode drags it)
 
 --   /chud always on|off   on: the HUD always shows; off: only in combat
@@ -61,7 +61,7 @@
 --   (/wchud is short for /chud)
 
 local ADDON, ns = ...
-local VERSION = "0.2.25"
+local VERSION = "0.2.26"
 local _, CLASS = UnitClass("player")
 local C = ns and ns.classes and ns.classes[CLASS]   -- the class's file (Classes\*.lua): what its specs show
 if not C then return end
@@ -1306,6 +1306,8 @@ local function applyTheme(name)
     if theme.barGloss then b.gloss:SetTexture(theme.barGloss); b.gloss:Show() else b.gloss:Hide() end
   end
   if hud.stance and hud.stance.skin then hud.stance.skin(theme) end   -- WildCHUD 0.2.16: the stance / aura bar follows the theme
+  if hud.wst and hud.wst.skin then hud.wst.skin(theme) end   -- 0.2.26: native swing timer follows the theme
+  if hud.castBars and hud.castBars.skin then hud.castBars.skin(theme) end   -- 0.2.26: native cast bars follow the theme
   paintBar(manaBar, 0)
   paintBar(hpBar, "health")
   if theme.comboTrim then
@@ -4868,200 +4870,11 @@ hud.sideUpdate = function(hasTarget)
   end
 end
 
----------------------------------------------------------------------------------------------
--- Swing timers (WildCHUD 0.2.22): WeaponSwingTimer is built directly into WildCHUD, with
--- permission from its author. It is not a separate addon. Its player swing bar, shot bar and
--- target swing bar use WildCHUD frame names. Edit mode drags their blue boxes and snaps them
--- like any other bar; the green box grows to hold them. Their places are saved in db.wstRX /
--- db.wstRY (melee), db.wstShotRX / db.wstShotRY (shot) and db.wstTargetRX / db.wstTargetRY
--- (target). Open /chud, then Swing timer settings, or use /chud swingconfig for all options.
----------------------------------------------------------------------------------------------
-hud.wst = {}
+-- Swing timer (WildCHUD 0.2.26): native module in WildSwingTimer.lua.
+
 hud.wst.setup = function()
-  local W = hud.wst
-  W.list = {
-    { key = "wst", label = "Swing timer", frameName = "WildCHUDPlayerFrame", rxKey = "wstRX", ryKey = "wstRY", page = "player" },
-    { key = "wstShot", label = "Shot timer", frameName = "WildCHUDShootFrame", rxKey = "wstShotRX", ryKey = "wstShotRY", page = "hunter" },
-    { key = "wstTarget", label = "Target swing timer", frameName = "WildCHUDTargetFrame", rxKey = "wstTargetRX", ryKey = "wstTargetRY", page = "target" },
-  }
-  W.bottomY = nil
-
-  W.settings = function(page)
-    local S = ns and ns.settings
-    return S and S[page]
-  end
-  W.enabled = function()
-    local a, b, c = W.settings("player"), W.settings("hunter"), W.settings("target")
-    if not a and not b and not c then return false end
-    return (not a or a.enabled ~= false) or (not b or b.enabled ~= false) or (not c or c.enabled ~= false)
-  end
-  W.setEnabled = function(on)
-    local a, b, c = W.settings("player"), W.settings("hunter"), W.settings("target")
-    if not a and not b and not c then return false end
-    if a then a.enabled = on and true or false end
-    if b then b.enabled = on and true or false end
-    if c then c.enabled = on and true or false end
-    if W.update then W.update() end
-    return true
-  end
-  W.refresh = function()
-    for _, e in ipairs(W.list) do
-      local f = _G[e.frameName]
-      if f and f:IsShown() then f:Hide() end
-    end
-  end
-
-  local function hideMover(e)
-    local m = e.mover
-    if m then m:Hide() end
-  end
-  W.hideMovers = function()
-    for _, e in ipairs(W.list) do hideMover(e) end
-  end
-
-  local function editFit(e, f)
-    local m = e.mover
-    if not m then
-      m = CreateFrame("Frame", nil, f)
-      m:SetFrameStrata("HIGH")
-      m:SetFrameLevel((hud:GetFrameLevel() or 0) + 44)
-      if m.SetClampedToScreen then m:SetClampedToScreen(false) end
-      m.fill = m:CreateTexture(nil, "BACKGROUND"); m.fill:SetAllPoints()
-      m.edges = {}
-      for i = 1, 4 do m.edges[i] = m:CreateTexture(nil, "BORDER") end
-      m.edges[1]:SetPoint("TOPLEFT"); m.edges[1]:SetPoint("TOPRIGHT"); m.edges[1]:SetHeight(1)
-      m.edges[2]:SetPoint("BOTTOMLEFT"); m.edges[2]:SetPoint("BOTTOMRIGHT"); m.edges[2]:SetHeight(1)
-      m.edges[3]:SetPoint("TOPLEFT"); m.edges[3]:SetPoint("BOTTOMLEFT"); m.edges[3]:SetWidth(1)
-      m.edges[4]:SetPoint("TOPRIGHT"); m.edges[4]:SetPoint("BOTTOMRIGHT"); m.edges[4]:SetWidth(1)
-      m.name = m:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-      LOC.fix(m.name, e.label)
-      m.name:SetJustifyH("CENTER")
-      function m.paint(held)
-        local r, g, b = 0.25, 0.6, 1
-        if held then r, g, b = 1, 0.82, 0 end
-        m.fill:SetColorTexture(r, g, b, 0.28)
-        m.name:SetTextColor(r, g, b)
-        for i = 1, 4 do m.edges[i]:SetColorTexture(r, g, b, 1) end
-      end
-      m.paint(false)
-      m:EnableMouse(true)
-      m:SetScript("OnMouseDown", function(self, btn)
-        if btn ~= "LeftButton" or not (hud.edit and hud.edit.on) then return end
-        local x, y = GetCursorPosition()
-        self.from = { x, y, e.rx or 0, e.ry or 0 }
-        self.paint(true)
-        self:SetScript("OnUpdate", function()
-          local fr = self.from
-          if not fr then return end
-          local cx, cy = GetCursorPosition()
-          local sc = hud:GetEffectiveScale() or 1
-          local rx, ry = fr[3] + (cx - fr[1]) / sc, fr[4] + (cy - fr[2]) / sc
-          if hud.edit and hud.edit.align then rx, ry = hud.edit.align(rx, ry, e.w or 300, e.h or 12, f) end
-          db[e.rxKey], db[e.ryKey] = math.floor(rx + 0.5), math.floor(ry + 0.5)
-          W.update()
-        end)
-      end)
-      m:SetScript("OnMouseUp", function(self)
-        if not self.from then return end
-        self:SetScript("OnUpdate", nil)
-        self.from = nil
-        self.paint(false)
-        W.update()
-      end)
-      local g = hud.edit.gripButton(m, m)
-      g:SetPoint("LEFT", f, "RIGHT", 8, 0)
-      e.mover = m
-    end
-    m:ClearAllPoints()
-    m:SetPoint("TOPLEFT", f, "TOPLEFT", -6, 6)
-    m:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 6, -6)
-    m.name:ClearAllPoints()
-    m.name:SetPoint("BOTTOM", f, "TOP", 0, 4)
-    m:Show()
-  end
-
-  local function hookFrame(e, f)
-    if e.hooked or not (f and f.HookScript) then return end
-    e.hooked = true
-    f:HookScript("OnShow", function() C_Timer.After(0, function() if W.update then W.update() end end) end)
-    f:HookScript("OnHide", function() hideMover(e) end)
-  end
-
-  W.update = function()
-    if not db then return end
-    local edit = hud.edit and hud.edit.on
-    local base = -(hud:GetHeight() or 182) - 8
-    local lastBottom = nil
-    local hs = (hud.GetEffectiveScale and hud:GetEffectiveScale()) or 1
-    local us = (UIParent and UIParent.GetEffectiveScale and UIParent:GetEffectiveScale()) or 1
-    for _, e in ipairs(W.list) do
-      local f = e.frame
-      if not (f and f.HookScript) then f = _G[e.frameName] end
-      if not (f and f.HookScript) then f = nil end
-      e.frame = f
-      if f then
-        hookFrame(e, f)
-        f:EnableMouse(false)
-        f:SetScript("OnDragStart", nil)
-        f:SetScript("OnDragStop", nil)
-        local want = hs / us
-        if math.abs((f:GetScale() or 1) - want) > 0.001 then pcall(function() f:SetScale(want) end) end
-        local s = W.settings(e.page)
-        if s and s.enabled == false then f:Hide() end
-        if not edit and e.forced then
-          e.forced = nil
-          f:Hide()
-        end
-        if edit and not f:IsShown() and (not s or s.enabled ~= false)
-          and (f:GetWidth() or 0) > 0 and (f:GetHeight() or 0) > 0 then
-          f:Show()
-          e.forced = true
-        end
-        if f:IsShown() then
-          local h = f:GetHeight() or 12
-          local w = f:GetWidth() or 300
-          local rx = type(db[e.rxKey]) == "number" and db[e.rxKey] or nil
-          local ry = type(db[e.ryKey]) == "number" and db[e.ryKey] or nil
-          if type(rx) ~= "number" then rx = 0 end
-          if type(ry) ~= "number" then
-            local top = lastBottom or base
-            ry = top - 8 - h / 2
-          end
-          e.rx, e.ry, e.w, e.h = rx, ry, w, h
-          f:ClearAllPoints()
-          f:SetPoint("CENTER", hud, "TOP", rx, ry)
-          lastBottom = ry - h / 2
-          e.shown = true
-          if edit then
-            editFit(e, f)
-            local sig = tostring(rx) .. ":" .. tostring(ry) .. ":" .. tostring(w) .. ":" .. tostring(h)
-            if sig ~= e.boxSig then
-              e.boxSig = sig
-              if hud.edit and hud.edit.fit then hud.edit.fit() end
-            end
-          else
-            hideMover(e)
-            e.boxSig = nil
-          end
-        else
-          e.shown = false
-          hideMover(e)
-          e.boxSig = nil
-        end
-      else
-        e.shown = false
-        hideMover(e)
-      end
-    end
-    W.bottomY = lastBottom
-  end
-
-  W.bottom = function()
-    return W.bottomY
-  end
-
-  hud.wstUpdate = W.update
-  W.update()
+  ns.NativeSwing.setup(hud, { db = function() return db end, plain = plain, secret = secret, LOC = LOC })
+  hud.wstUpdate = hud.wst.update
 end
 hud.wst.setup()
 
@@ -5431,224 +5244,11 @@ hud.stance.setup = function()
 end
 hud.stance.setup()
 
----------------------------------------------------------------------------------------------
--- Cast bars (WildCHUD 0.2.22): PlayersCastbars is built directly into WildCHUD, with
--- permission from its authors. It is not a separate addon. Its player, target, focus and pet
--- cast bars use WildCHUD frame names and settings. Edit mode shows them as blue boxes,
--- drags them, and snaps them to the HUD bars and to each other. Their places are saved in
--- db.castRX / db.castRY (player), db.castTargetRX / db.castTargetRY, db.castFocusRX /
--- db.castFocusRY and db.castPetRX / db.castPetRY. Open /chud, then Cast bar settings, or
--- use /chud castconfig for all cast bar options.
----------------------------------------------------------------------------------------------
-hud.castBars = {}
+-- Cast bars (WildCHUD 0.2.26): native module in WildCastbar.lua.
+
 hud.castBars.setup = function()
-  local W = hud.castBars
-  W.list = {
-    { key = "cast", label = "Cast bar", frameName = "WildCHUD_PlayerCastBar", rxKey = "castRX", ryKey = "castRY", page = "player" },
-    { key = "castTarget", label = "Target cast bar", frameName = "WildCHUD_TargetCastBar", rxKey = "castTargetRX", ryKey = "castTargetRY", page = "target" },
-    { key = "castFocus", label = "Focus cast bar", frameName = "WildCHUD_FocusCastBar", rxKey = "castFocusRX", ryKey = "castFocusRY", page = "focus" },
-    { key = "castPet", label = "Pet cast bar", frameName = "WildCHUD_PetCastBar", rxKey = "castPetRX", ryKey = "castPetRY", page = "pet" },
-  }
-  W.byName = {}
-  for _, e in ipairs(W.list) do W.byName[e.frameName] = e end
-  W.bottomY = nil
-
-  local function addon() return _G.WildCHUDCastbars end
-  local function profile()
-    local A = addon()
-    return A and A.db and A.db.profile
-  end
-  W.settings = function(page)
-    local P = profile()
-    return P and P[page]
-  end
-  W.enabled = function()
-    local st = W.settings("player")
-    return st ~= nil and st.enabled ~= false
-  end
-  W.setEnabled = function(on)
-    local st = W.settings("player")
-    if not st then return false end
-    st.enabled = on and true or false
-    local A = addon()
-    if A then
-      if not on and A.HidePreviewCastBar then pcall(A.HidePreviewCastBar, A) end
-      if A.RefreshBlizzardBars then pcall(A.RefreshBlizzardBars, A) end
-    end
-    if W.update then W.update() end
-    return true
-  end
-  W.refresh = function()
-    local A = addon()
-    if A and A.Menu and A.Menu.ApplyAll then pcall(A.Menu.ApplyAll) end
-    if W.update then W.update() end
-  end
-
-  local function hideMover(e)
-    local m = e.mover
-    if m then m:Hide() end
-  end
-  W.hideMovers = function()
-    for _, e in ipairs(W.list) do hideMover(e) end
-  end
-
-  local function editFit(e, f)
-    local m = e.mover
-    if not m then
-      m = CreateFrame("Frame", nil, f)
-      m:SetFrameStrata("HIGH")
-      m:SetFrameLevel((hud:GetFrameLevel() or 0) + 44)
-      if m.SetClampedToScreen then m:SetClampedToScreen(false) end
-      m.fill = m:CreateTexture(nil, "BACKGROUND"); m.fill:SetAllPoints()
-      m.edges = {}
-      for i = 1, 4 do m.edges[i] = m:CreateTexture(nil, "BORDER") end
-      m.edges[1]:SetPoint("TOPLEFT"); m.edges[1]:SetPoint("TOPRIGHT"); m.edges[1]:SetHeight(1)
-      m.edges[2]:SetPoint("BOTTOMLEFT"); m.edges[2]:SetPoint("BOTTOMRIGHT"); m.edges[2]:SetHeight(1)
-      m.edges[3]:SetPoint("TOPLEFT"); m.edges[3]:SetPoint("BOTTOMLEFT"); m.edges[3]:SetWidth(1)
-      m.edges[4]:SetPoint("TOPRIGHT"); m.edges[4]:SetPoint("BOTTOMRIGHT"); m.edges[4]:SetWidth(1)
-      m.name = m:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-      LOC.fix(m.name, e.label)
-      m.name:SetJustifyH("CENTER")
-      function m.paint(held)
-        local r, g, b = 0.25, 0.6, 1
-        if held then r, g, b = 1, 0.82, 0 end
-        m.fill:SetColorTexture(r, g, b, 0.28)
-        m.name:SetTextColor(r, g, b)
-        for i = 1, 4 do m.edges[i]:SetColorTexture(r, g, b, 1) end
-      end
-      m.paint(false)
-      m:EnableMouse(true)
-      m:SetScript("OnMouseDown", function(self, btn)
-        if btn ~= "LeftButton" or not (hud.edit and hud.edit.on) then return end
-        local x, y = GetCursorPosition()
-        self.from = { x, y, e.rx or 0, e.ry or 0 }
-        self.paint(true)
-        self:SetScript("OnUpdate", function()
-          local fr = self.from
-          if not fr then return end
-          local cx, cy = GetCursorPosition()
-          local sc = hud:GetEffectiveScale() or 1
-          local rx, ry = fr[3] + (cx - fr[1]) / sc, fr[4] + (cy - fr[2]) / sc
-          if hud.edit and hud.edit.align then rx, ry = hud.edit.align(rx, ry, e.w or 220, e.h or 14, f) end
-          db[e.rxKey], db[e.ryKey] = math.floor(rx + 0.5), math.floor(ry + 0.5)
-          W.update()
-        end)
-      end)
-      m:SetScript("OnMouseUp", function(self)
-        if not self.from then return end
-        self:SetScript("OnUpdate", nil)
-        self.from = nil
-        self.paint(false)
-        W.update()
-      end)
-      local g = hud.edit.gripButton(m, m)
-      g:SetPoint("LEFT", f, "RIGHT", 8, 0)
-      e.mover = m
-    end
-    m:ClearAllPoints()
-    m:SetPoint("TOPLEFT", f, "TOPLEFT", -6, 6)
-    m:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 6, -6)
-    m.name:ClearAllPoints()
-    m.name:SetPoint("BOTTOM", f, "TOP", 0, 4)
-    m:Show()
-  end
-
-  local function hookFrame(e, f)
-    if e.hooked or not (f and f.HookScript) then return end
-    e.hooked = true
-    f:HookScript("OnShow", function() C_Timer.After(0, function() if W.update then W.update() end end) end)
-    f:HookScript("OnHide", function() hideMover(e) end)
-  end
-
-  W.update = function()
-    if not db then return end
-    local A = addon()
-    local edit = hud.edit and hud.edit.on
-    if edit ~= W.wasEdit then
-      W.wasEdit = edit
-      if A and A.db and A.Menu and A.Menu.SetMoveMode then pcall(A.Menu.SetMoveMode, edit and true or false) end
-    end
-    local base = -(hud:GetHeight() or 182) - 8
-    local wb = hud.wst and hud.wst.bottom and hud.wst.bottom()
-    if type(wb) == "number" then base = math.min(base, wb) end
-    local st = hud.stance
-    if st and db.stance ~= false and st.frame and st.frame:IsShown() and type(st.ry) == "number" then
-      base = math.min(base, st.ry - (st.h or 36) / 2)
-    end
-    local lastBottom = base
-    local hs = (hud.GetEffectiveScale and hud:GetEffectiveScale()) or 1
-    local us = (UIParent and UIParent.GetEffectiveScale and UIParent:GetEffectiveScale()) or 1
-    for _, e in ipairs(W.list) do
-      local f = e.frame
-      if not (f and f.HookScript) then f = _G[e.frameName] end
-      if not (f and f.HookScript) then f = nil end
-      e.frame = f
-      if f then
-        hookFrame(e, f)
-        f:EnableMouse(false)
-        f:SetScript("OnDragStart", nil)
-        f:SetScript("OnDragStop", nil)
-        local want = hs / us
-        if math.abs((f:GetScale() or 1) - want) > 0.001 then pcall(function() f:SetScale(want) end) end
-        if f:IsShown() then
-          local h = f:GetHeight() or 14
-          local w = f:GetWidth() or 220
-          local rx = type(db[e.rxKey]) == "number" and db[e.rxKey] or 0
-          local ry = type(db[e.ryKey]) == "number" and db[e.ryKey] or (lastBottom - 8 - h / 2)
-          e.rx, e.ry, e.w, e.h = rx, ry, w, h
-          f:ClearAllPoints()
-          f:SetPoint("CENTER", hud, "TOP", rx, ry)
-          lastBottom = ry - h / 2
-          e.shown = true
-          if edit then
-            editFit(e, f)
-            local sig = tostring(rx) .. ":" .. tostring(ry) .. ":" .. tostring(w) .. ":" .. tostring(h)
-            if sig ~= e.boxSig then
-              e.boxSig = sig
-              if hud.edit and hud.edit.fit then hud.edit.fit() end
-            end
-          else
-            hideMover(e)
-            e.boxSig = nil
-          end
-        else
-          e.shown = false
-          hideMover(e)
-          e.boxSig = nil
-        end
-      else
-        e.shown = false
-        hideMover(e)
-      end
-    end
-    W.bottomY = lastBottom
-  end
-
-  W.register = function(f)
-    if not f or not (f.GetName and f.HookScript) then return end
-    local name = f:GetName()
-    local e = name and W.byName[name]
-    if e then
-      e.frame = f
-      hookFrame(e, f)
-      if W.update then W.update() end
-    end
-  end
-  local function hookLayouts()
-    local A = addon()
-    if not A or W.layoutHooked then return end
-    W.layoutHooked = true
-    if A.UpdateCastBarLayout then hooksecurefunc(A, "UpdateCastBarLayout", function() if W.update then W.update() end end) end
-    if A.UpdateTargetCastBarLayout then hooksecurefunc(A, "UpdateTargetCastBarLayout", function() if W.update then W.update() end end) end
-    local F = _G.WildCHUDCastbarFocus
-    if F and F.UpdateCastBarLayout then hooksecurefunc(F, "UpdateCastBarLayout", function() if W.update then W.update() end end) end
-    if A.Features and A.Features.LayoutPetBar then hooksecurefunc(A.Features, "LayoutPetBar", function() if W.update then W.update() end end) end
-  end
-  W.hookLayouts = hookLayouts
-  hookLayouts()
-  _G.WildCHUD_RegisterCastbarFrame = W.register
-  hud.castBarsUpdate = W.update
-  W.update()
+  ns.NativeCastbar.setup(hud, { db = function() return db end, plain = plain, secret = secret, LOC = LOC })
+  hud.castBarsUpdate = hud.castBars.update
 end
 hud.castBars.setup()
 
@@ -8831,14 +8431,7 @@ local function buildMenu()
   if not C.NO_UTIL then m.util = check("Show Utility Row", function(v) quietly("utility " .. (v and "on" or "off")) end) end
   -- Personal addition: the extra proc and passive-debuff bar (the same /chud side)
   m.side = check("Proc and debuff bar", function(v) quietly("side " .. (v and "on" or "off")) end)
-  m.swing = check("Swing timer", function(v) quietly("swing " .. (v and "on" or "off")) end)   -- WildCHUD 0.2.22: built-in swing timer
-  m.swingSettings = button("Swing timer settings...", 190, function()
-    if ns and ns.config and ns.config.OpenOptions then ns.config.OpenOptions(1) end
-  end)
-  m.castBar = check("Cast bar", function(v) quietly("castbar " .. (v and "on" or "off")) end)   -- WildCHUD 0.2.22: built-in cast bar
-  m.castSettings = button("Cast bar settings...", 190, function()
-    if _G.WildCHUDCastbars and _G.WildCHUDCastbars.OpenOptions then _G.WildCHUDCastbars.OpenOptions("player") end
-  end)
+
   if hud.stance and hud.stance.supported and hud.stance.supported() then   -- WildCHUD 0.2.16
     m.stance = check("Stance / aura bar", function(v) quietly("stance " .. (v and "on" or "off")) end)
   end
@@ -8961,6 +8554,31 @@ local function buildMenu()
     m.opacity = slider(10, 100, 5, "opacity", "%d%%", "Opacity: %d%%")
   end
 
+  -- WildCHUD 0.2.26: native swing timer and cast bar controls live here, in the normal menu
+  heading("Swing timer")
+  m.swing = check("Swing timer", function(v) quietly("swing " .. (v and "on" or "off")) end)
+  m.swingMain = check("Swing timer: Main Hand", function(v) quietly("swing main " .. (v and "on" or "off")) end)
+  m.swingOff = check("Swing timer: Off Hand", function(v) quietly("swing off " .. (v and "on" or "off")) end)
+  m.swingRanged = check("Swing timer: Ranged", function(v) quietly("swing ranged " .. (v and "on" or "off")) end)
+  m.swingTarget = check("Swing timer: Target", function(v) quietly("swing target " .. (v and "on" or "off")) end)
+  m.swingW = slider(120, 600, 10, "swingwidth", "%d", "Swing width: %d", 0)
+  m.swingH = slider(6, 36, 2, "swingheight", "%d", "Swing height: %d", 1)
+  y = y - 50
+  m.swingAlpha = slider(15, 100, 5, "swingopacity", "%d%%", "Swing opacity: %d%%")
+  heading("Cast bar")
+  m.castBar = check("Cast bar", function(v) quietly("castbar " .. (v and "on" or "off")) end)
+  m.castTarget = check("Cast bar: Target", function(v) quietly("castbar target " .. (v and "on" or "off")) end)
+  m.castFocus = check("Cast bar: Focus", function(v) quietly("castbar focus " .. (v and "on" or "off")) end)
+  m.castPet = check("Cast bar: Pet", function(v) quietly("castbar pet " .. (v and "on" or "off")) end)
+  m.castIcon = check("Cast bar icon", function(v) db.castIconOn = v; if hud.castBarsUpdate then hud.castBarsUpdate() end end)
+  m.castHide = check("Hide Blizzard target/focus cast bars", function(v) db.castHideBlizz = v; if hud.castBarsUpdate then hud.castBarsUpdate() end end)
+  m.castW = slider(140, 520, 10, "castwidth", "%d", "Cast width: %d", 0)
+  m.castH = slider(10, 36, 2, "castheight", "%d", "Cast height: %d", 1)
+  y = y - 50
+  m.castText = slider(7, 22, 1, "casttext", "%d", "Cast text: %d", 0)
+  m.castAlpha = slider(15, 100, 5, "castopacity", "%d%%", "Cast opacity: %d%%", 1)
+  y = y - 50
+
   -- 2.4.0, his: "couldnt we just put layout in general and look in edit" and "edit just needs to be a tiny bar
   -- that says edit". One page, no tabs: the Look settings live in edit mode's bar now.
   y = y - 4
@@ -9068,8 +8686,17 @@ refreshMenu = function()
   if menu.shiftMarks then menu.shiftMarks:SetChecked(db.shiftMarks and true or false) end
   if menu.util then menu.util:SetChecked(hud.utilAll()) end
   if menu.side then menu.side:SetChecked(db.side ~= false) end
-  if menu.swing then menu.swing:SetChecked(hud.wst and hud.wst.enabled and hud.wst.enabled() or false) end
-  if menu.castBar then menu.castBar:SetChecked(hud.castBars and hud.castBars.enabled and hud.castBars.enabled() or false) end
+  if menu.swing then menu.swing:SetChecked(db.swingOn ~= false) end
+  if menu.swingMain then menu.swingMain:SetChecked(db.swingMainOn ~= false) end
+  if menu.swingOff then menu.swingOff:SetChecked(db.swingOffOn ~= false) end
+  if menu.swingRanged then menu.swingRanged:SetChecked(db.swingRangedOn ~= false) end
+  if menu.swingTarget then menu.swingTarget:SetChecked(db.swingTargetOn ~= false) end
+  if menu.castBar then menu.castBar:SetChecked(db.castOn ~= false) end
+  if menu.castTarget then menu.castTarget:SetChecked(db.castTargetOn ~= false) end
+  if menu.castFocus then menu.castFocus:SetChecked(db.castFocusOn ~= false) end
+  if menu.castPet then menu.castPet:SetChecked(db.castPetOn ~= false) end
+  if menu.castIcon then menu.castIcon:SetChecked(db.castIconOn ~= false) end
+  if menu.castHide then menu.castHide:SetChecked(db.castHideBlizz ~= false) end
   if menu.stance then menu.stance:SetChecked(db.stance ~= false) end
   if menu.minimap then menu.minimap:SetChecked(db.minimap ~= false) end
   if menu.overlay then menu.overlay:SetChecked(db.overlay and true or false) end
@@ -9095,7 +8722,11 @@ refreshMenu = function()
   menu.lockBox.label:SetFontObject(edited and "GameFontDisable" or "GameFontHighlight")
   for _, s in ipairs({ { menu.scale, db.scale }, { menu.gapTop, hud.rowGap("top") }, { menu.gapUtil, hud.rowGap("util") },
       { menu.gapBottom, hud.rowGap("bottom") }, { menu.opacity, math.floor((db.opacity or 1) * 100 + 0.5) },
-      { menu.squeeze, math.floor(hud.squeezeK() * 100 + 0.5) } }) do
+      { menu.squeeze, math.floor(hud.squeezeK() * 100 + 0.5) },
+      { menu.swingW, tonumber(db.swingW) or 300 }, { menu.swingH, tonumber(db.swingH) or 12 },
+      { menu.swingAlpha, math.floor((db.swingAlpha or 1) * 100 + 0.5) },
+      { menu.castW, tonumber(db.castW) or 260 }, { menu.castH, tonumber(db.castH) or 18 },
+      { menu.castText, tonumber(db.castText) or 11 }, { menu.castAlpha, math.floor((db.castAlpha or 1) * 100 + 0.5) } }) do
     if s[1] then   -- no utility row on the druid
       s[1]:SetValue(s[2])
       s[1].cap:SetText(T(s[1].capFmt):format(s[2]))
@@ -9387,47 +9018,65 @@ SlashCmdList["WILDCHUD"] = function(msg)
     db.side = not (db.side ~= false); update()
     say(T(db.side and "proc and debuff bar on (%s)." or "proc and debuff bar off."):format(hud.sideDirNow()))
   elseif cmd == "swingconfig" or cmd == "swingoptions" then
-    if ns and ns.config and ns.config.OpenOptions then ns.config.OpenOptions(1)
-    else say(T("Swing timer settings are not ready.")) end
+    if menu then menu:Show(); refreshMenu() end
+    say(T("Swing timer settings are in the /chud menu."))
+  elseif cmd == "swingwidth" or cmd == "swingheight" or cmd == "swingopacity"
+      or cmd == "castwidth" or cmd == "castheight" or cmd == "casttext" or cmd == "castopacity" then
+    local n = tonumber(arg)
+    if n then
+      if cmd == "swingwidth" then db.swingW = math.max(120, math.min(600, math.floor(n + 0.5)))
+      elseif cmd == "swingheight" then db.swingH = math.max(6, math.min(36, math.floor(n + 0.5)))
+      elseif cmd == "swingopacity" then db.swingAlpha = math.max(15, math.min(100, math.floor(n + 0.5))) / 100
+      elseif cmd == "castwidth" then db.castW = math.max(140, math.min(520, math.floor(n + 0.5)))
+      elseif cmd == "castheight" then db.castH = math.max(10, math.min(36, math.floor(n + 0.5)))
+      elseif cmd == "casttext" then db.castText = math.max(7, math.min(22, math.floor(n + 0.5)))
+      elseif cmd == "castopacity" then db.castAlpha = math.max(15, math.min(100, math.floor(n + 0.5))) / 100
+      end
+      if cmd:sub(1, 5) == "swing" then if hud.wstUpdate then hud.wstUpdate() end
+      else if hud.castBarsUpdate then hud.castBarsUpdate() end end
+    end
   elseif cmd == "swing" then
-    local what, v = msg:match("^%s*%S*%s*(%S*)%s*(%S*)")
-    what = (what or ""):lower(); v = (v or ""):lower()
+    local w1, w2 = msg:match("^%s*%S*%s*(%S*)%s*(%S*)")
+    w1 = (w1 or ""):lower(); w2 = (w2 or ""):lower()
     local W = hud.wst
     local ok, label, state = false, "", nil
-    if what == "main" or what == "off" or what == "ranged" then
-      if v == "on" or v == "off" then
-        local page = what == "ranged" and "hunter" or "player"
-        local s = W and W.settings and W.settings(page)
-        if s then
-          if what == "main" then s.enabled = v == "on"
-          elseif what == "off" then s.show_offhand = v == "on"
-          else s.enabled = v == "on" end
-          ok = true
-        end
-        label, state = what == "main" and "Main Hand " or what == "off" and "Off Hand " or "Ranged ", v
-        if ok and W and W.refresh then W.refresh() end
-      end
+    local keys = { main = "swingMainOn", off = "swingOffOn", ranged = "swingRangedOn", target = "swingTargetOn" }
+    if keys[w1] and (w2 == "on" or w2 == "off") then
+      db[keys[w1]] = w2 == "on"
+      ok = true
+      label, state = w1:sub(1, 1):upper() .. w1:sub(2) .. " ", w2
+      if W and W.refresh then W.refresh() end
     else
-      state = arg == "on" and "on" or arg == "off" and "off" or nil
+      state = (w1 == "on" or w1 == "off") and w1 or nil
       if not state then
-        local on = not (W and W.enabled and W.enabled())
-        state = on and "on" or "off"
+        state = (not (W and W.enabled and W.enabled())) and "on" or "off"
       end
       ok = (W and W.setEnabled and W.setEnabled(state == "on")) and true or false
     end
     if W and W.update then W.update() end
+    if ok and menu and menu:IsShown() then refreshMenu() end
     say(T(ok and ("swing timer " .. label .. tostring(state) .. ".") or "Swing timer settings are not ready. Reload the UI."))
   elseif cmd == "castconfig" or cmd == "castsettings" or cmd == "castbars" then
-    if _G.WildCHUDCastbars and _G.WildCHUDCastbars.OpenOptions then _G.WildCHUDCastbars.OpenOptions("player")
-    else say(T("Cast bar settings are not ready.")) end
+    if menu then menu:Show(); refreshMenu() end
+    say(T("Cast bar settings are in the /chud menu."))
   elseif cmd == "castbar" or cmd == "cast" then
     local W = hud.castBars
-    local state = arg == "on" and "on" or arg == "off" and "off" or nil
-    local on
-    if state then on = state == "on" else on = not (W and W.enabled and W.enabled()) end
-    local ok = (W and W.setEnabled and W.setEnabled(on)) and true or false
+    local w1, w2 = msg:match("^%s*%S*%s*(%S*)%s*(%S*)")
+    w1 = (w1 or ""):lower(); w2 = (w2 or ""):lower()
+    local ok, label, state = false, "", nil
+    if (w1 == "target" or w1 == "focus" or w1 == "pet") and (w2 == "on" or w2 == "off") then
+      ok = (W and W.setUnit and W.setUnit(w1, w2 == "on")) and true or false
+      label, state = w1 .. " ", w2
+    else
+      state = (w1 == "on" or w1 == "off") and w1 or nil
+      local on
+      if state then on = state == "on" else on = not (W and W.enabled and W.enabled()) end
+      state = on and "on" or "off"
+      ok = (W and W.setEnabled and W.setEnabled(on)) and true or false
+    end
     if W and W.refresh then W.refresh() end
-    say(T(ok and ("cast bar " .. (on and "on." or "off.")) or "Cast bar settings are not ready. Reload the UI."))
+    if ok and menu and menu:IsShown() then refreshMenu() end
+    say(T(ok and ("cast bar " .. label .. tostring(state) .. ".") or "Cast bar settings are not ready. Reload the UI."))
   elseif cmd == "stance" and (arg == "on" or arg == "off") then
     db.stance = arg == "on"
     if hud.stanceUpdate then hud.stanceUpdate() end
@@ -9589,6 +9238,9 @@ f:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
 f:RegisterUnitEvent("UNIT_SPELLCAST_SENT", "player")
 pcall(f.RegisterEvent, f, "UPDATE_SHAPESHIFT_FORMS")   -- WildCHUD 0.2.16: stance / aura bar list
 pcall(f.RegisterEvent, f, "UPDATE_SHAPESHIFT_COOLDOWN")
+pcall(f.RegisterEvent, f, "PLAYER_SWING")   -- 0.2.26: native swing timer
+pcall(f.RegisterUnitEvent, f, "UNIT_ATTACK_SPEED", "player", "target")
+pcall(f.RegisterEvent, f, "WEAPON_SLOT_CHANGED")
 f:SetScript("OnEvent", function(self, event, a1, a2, a3, a4)
   if event == "ADDON_LOADED" then
     if a1 ~= ADDON then return end
@@ -9671,7 +9323,13 @@ f:SetScript("OnEvent", function(self, event, a1, a2, a3, a4)
     if hud.stanceUpdate then hud.stanceUpdate() end
     if C.NO_FORM_EVENT then return end
   end
-  if event == "UNIT_POWER_FREQUENT" then
+  if event == "PLAYER_SWING" then
+    if hud.wst and hud.wst.onEvent then hud.wst.onEvent(a1, a2) end
+    return
+  elseif event == "UNIT_ATTACK_SPEED" or event == "WEAPON_SLOT_CHANGED" then
+    if hud.wst and hud.wst.refresh then hud.wst.refresh(event == "WEAPON_SLOT_CHANGED") end
+    return
+  elseif event == "UNIT_POWER_FREQUENT" then
     onManaChanged()
     hud.requestUpdate()
     return
@@ -9710,11 +9368,13 @@ f:SetScript("OnEvent", function(self, event, a1, a2, a3, a4)
     wipe(tracked); wipe(pending)
     hud.mirTarget()
     hud.rangesDirty = true
+    if hud.wst and hud.wst.refreshTarget then hud.wst.refreshTarget(true); if hud.wst.update then hud.wst.update() end end
   elseif event == "PLAYER_DEAD" then
     wipe(buffMemory)
     hud.abc.n, hud.abc.at = 0, nil
     wipe(castTimers)   -- 2.1.33, his: "a death ends combat so the timers should decay upon death"
     pendingCast = nil
+    if hud.wst and hud.wst.dead then hud.wst.dead() end
   elseif event == "CVAR_UPDATE" then
     if a1 == nil or a1 == "displaySpellActivationOverlays" then hud.muteGameAlerts() end
   elseif event == "BAG_UPDATE_DELAYED" or (C.imbue and event == "PLAYER_EQUIPMENT_CHANGED") then
@@ -9729,6 +9389,7 @@ f:SetScript("OnEvent", function(self, event, a1, a2, a3, a4)
     hud.mirScanBook()
     hud.readTalents()
     if hud.stanceRefresh then hud.stanceRefresh() end
+    if hud.wst and hud.wst.refresh then hud.wst.refresh() end
     if hud.wstUpdate then hud.wstUpdate() end
     currentMode = nil
     regen.last = nil

@@ -1,10 +1,10 @@
 # WildCHUD
 
-> **[Download WildCHUD 0.2.25 - Latest Stable](https://github.com/uncle-bone/CHUD/releases/download/v0.2.25/WildCHUD-0.2.25.zip)** ([release notes](https://github.com/uncle-bone/CHUD/releases/tag/v0.2.25))
+> **[Download WildCHUD 0.2.26 - Latest Stable](https://github.com/uncle-bone/CHUD/releases/download/v0.2.26/WildCHUD-0.2.26.zip)** ([release notes](https://github.com/uncle-bone/CHUD/releases/tag/v0.2.26))
 
-**Latest stable release: WildCHUD 0.2.25 for World of Warcraft Forever (interface 16001).** The package contains one install folder: `WildCHUD`. The swing timer from WeaponSwingTimer and the cast bar from PlayersCastbars are built into WildCHUD; they are not separate add-ons.
+**Latest stable release: WildCHUD 0.2.26 for World of Warcraft Forever (interface 16001).** The package contains one install folder: `WildCHUD`. The swing timer and cast bars are native WildCHUD features now; they are not separate add-ons and they have no separate settings windows.
 
-WildCHUD is a class HUD addon for WoW Forever, based on CHUD 0.1.15 by LimJahey1337. One movable display follows your spec: health and power bars, your spec's moves, your damage over time on the target, the procs your talents give, a utility row you can switch on, timers that keep running in combat, the built-in WeaponSwingTimer swing timer, the built-in PlayersCastbars cast bar, a movable stance / aura bar, your class's buff reminders, and SpellActivationOverlay proc alerts built in. Supported classes: Priest, Hunter, Mage, Paladin, Warrior, Rogue, Shaman, Warlock and Druid.
+WildCHUD is a class HUD addon for WoW Forever, based on CHUD 0.1.15 by LimJahey1337. One movable display follows your spec: health and power bars, your spec's moves, your damage over time on the target, the procs your talents give, a utility row you can switch on, timers that keep running in combat, a native swing timer, native cast bars, a movable stance / aura bar, your class's buff reminders, and SpellActivationOverlay proc alerts built in. Supported classes: Priest, Hunter, Mage, Paladin, Warrior, Rogue, Shaman, Warlock and Druid.
 
 Original CHUD code and art are (c) LimJahey1337, all rights reserved. See `WildCHUD/NOTICE.txt`. The old CHUD source is saved on the `legacy-chud` branch and in the [CHUD 0.1.15 release](https://github.com/uncle-bone/CHUD/releases/tag/v0.1.15).
 
@@ -12,7 +12,16 @@ Original CHUD code and art are (c) LimJahey1337, all rights reserved. See `WildC
 
 Install the `WildCHUD` folder from the ZIP into your `Interface/AddOns` folder. Do not install the ZIP file itself. Remove or disable any old separate `WeaponSwingTimer` or `PlayersCastbars` add-on folders, or you will get two timers and two cast bars.
 
-- [WildCHUD 0.2.25](https://github.com/uncle-bone/CHUD/releases/download/v0.2.25/WildCHUD-0.2.25.zip)
+- [WildCHUD 0.2.26](https://github.com/uncle-bone/CHUD/releases/download/v0.2.26/WildCHUD-0.2.26.zip)
+
+## What's new in 0.2.26
+
+- Removed the embedded WeaponSwingTimer and PlayersCastbars add-on code, Ace libraries and separate settings windows. WildCHUD no longer loads those frameworks and no longer opens another add-on's settings.
+- Added a native WildCHUD swing timer in `WildSwingTimer.lua`. It shows Main Hand, Off Hand and Ranged bars, plus an optional target swing bar. It uses the same WildCHUD HUD container, Edit mode boxes and snapping.
+- Added native WildCHUD cast bars in `WildCastbar.lua` for you, your target, your focus and your pet. They use the same WildCHUD HUD container, Edit mode boxes and snapping.
+- All swing timer and cast bar controls are now directly in the normal `/chud` menu: on/off boxes for each bar, width, height, text size, opacity and cast bar icon. The menu uses WildCHUD's own language setting.
+- Removed the old `WildCHUDSwingProfiles`, `WildCHUDSwingCharacter` and `WildCHUDCastbarsDB` saved variables. Existing HUD settings stay in `WildCHUDDB`.
+- Live in-game test is still needed.
 
 ## What's new in 0.2.25
 
@@ -233,11 +242,12 @@ Open `/chud`, then click **Edit**. The proc and debuff bar is inside the green H
 - `/chud edit` - open or close edit mode
 - `/chud bind on|off` - keybind mode
 - `/chud side on|off|horizontal|vertical` - turn the proc and debuff bar or change its direction
-- `/chud swing on|off` - turn the built-in swing timer bars on or off
-- `/chud swing main|off|ranged on|off` - turn the Main Hand swing bar, Off Hand bar or Shot bar on or off
-- `/chud swingconfig` - open WildCHUD's swing timer settings (same as **Swing timer settings...** in the `/chud` menu)
-- `/chud castbar on|off` - turn the built-in cast bar on or off
-- `/chud castconfig` - open WildCHUD's cast bar settings (same as **Cast bar settings...** in the `/chud` menu)
+- `/chud swing on|off` - turn the native swing timer on or off
+- `/chud swing main|off|ranged|target on|off` - turn one swing timer bar on or off
+- `/chud swingconfig` - open the `/chud` menu (swing timer controls are in the menu)
+- `/chud castbar on|off` - turn the native cast bars on or off
+- `/chud castbar target|focus|pet on|off` - turn one cast bar type on or off
+- `/chud castconfig` - open the `/chud` menu (cast bar controls are in the menu)
 - `/chud stance on|off` - turn the stance / aura bar on or off
 - `/chud theme <name>` - change the theme
 - `/chud combo bar|circles|diamonds|squares|stars` - change the combo point style
