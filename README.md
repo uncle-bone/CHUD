@@ -1,8 +1,8 @@
 # WildCHUD
 
-> **[Download WildCHUD 0.2.32 - Latest Stable](https://github.com/uncle-bone/CHUD/releases/download/v0.2.32/WildCHUD-0.2.32.zip)** ([release notes](https://github.com/uncle-bone/CHUD/releases/tag/v0.2.32))
+> **[Download WildCHUD 0.2.33 - Latest Stable](https://github.com/uncle-bone/CHUD/releases/download/v0.2.33/WildCHUD-0.2.33.zip)** ([release notes](https://github.com/uncle-bone/CHUD/releases/tag/v0.2.33))
 
-**Latest stable release: WildCHUD 0.2.32 for World of Warcraft Forever (interface 16001).** The package contains one install folder: `WildCHUD`. The swing timer and cast bars are native WildCHUD features now; they are not separate add-ons and they have no separate settings windows.
+**Latest stable release: WildCHUD 0.2.33 for World of Warcraft Forever (interface 16001).** The package contains one install folder: `WildCHUD`. The swing timer and cast bars are native WildCHUD features now; they are not separate add-ons and they have no separate settings windows.
 
 WildCHUD is a class HUD addon for WoW Forever, based on CHUD 0.1.15 by LimJahey1337. One movable display follows your spec: health and power bars, your spec's moves, your damage over time on the target, the procs your talents give, a utility row you can switch on, timers that keep running in combat, a native swing timer, native cast bars, a movable stance / aura bar, your class's buff reminders, and SpellActivationOverlay proc alerts built in. Supported classes: Priest, Hunter, Mage, Paladin, Warrior, Rogue, Shaman, Warlock and Druid.
 
@@ -12,14 +12,27 @@ Original CHUD code and art are (c) LimJahey1337, all rights reserved. See `WildC
 
 Install the `WildCHUD` folder from the ZIP into your `Interface/AddOns` folder. Do not install the ZIP file itself. Remove or disable any old separate `WeaponSwingTimer` or `PlayersCastbars` add-on folders, or you will get two timers and two cast bars.
 
-- [WildCHUD 0.2.32](https://github.com/uncle-bone/CHUD/releases/download/v0.2.32/WildCHUD-0.2.32.zip)
+- [WildCHUD 0.2.33](https://github.com/uncle-bone/CHUD/releases/download/v0.2.33/WildCHUD-0.2.33.zip)
+
+## What's new in 0.2.33
+
+- Fixed the cast bar settings page: removed the duplicate **Icon side** dropdown, removed the old **Icon size** slider, and kept one **Icon width** / **Icon height** pair.
+- Fixed the swing timer settings page: removed the duplicate Labels / Timers boxes. **Left text** and **Right text** now control the two text sides.
+- Fixed the cast bar queue window to use seconds (0 to 1 second), as PlayersCastbars does, not a percent of the cast.
+- Fixed menu defaults so the **Show cast target** and **Flash success** boxes match what the cast bar does.
+- Added **Rainbow** bar color and **Change texture by school** with seven school texture choices to cast bars.
+- Fixed **Swing error pushback** so it reads the game error message and pushes the live swing back.
+- Added queued color clearing from `UNIT_SPELLCAST_FAILED_QUIET`, so turning off Heroic Strike, Cleave, Maul or Raptor Strike clears the queued color.
+- Added independent target swing bar settings: width, height, text size and opacity.
+- Renamed the Paladin marker slider to **Paladin marker offset** to match what it does.
+- Live in-game test is still needed.
 
 ## What's new in 0.2.32
 
 - Fixed the cast bar error `StatusBar:CreateTexture(): Sublevel must be between -8 and 7` from `/chud castbar on`.
 - Added a wider `/chud` settings window (448 px) with three tabs: **General**, **Swing timer**, and **Cast bars**. Cast bar and swing timer settings no longer sit in one long page.
 - Cast bars now include the missing PlayersCastbars features: font choice, icon side / width / height / offset / match bar height, in-combat opacity, queue window and color, latency zone and color, cast target text, hide timer while channeling, pushback text, interrupted / failed flash, success flash + color + icon, important-cast highlight, focus color, and seven spell school colors.
-- Swing timer now includes the missing WeaponSwingTimer features: combined main/off bar with off-hand spark, partial off-hand timer, queued colors for Heroic Strike, Cleave, Maul and Raptor Strike with text colors, Paladin twist and GCD markers with color and marker size, one-hand / dual-wield / two-hand switches, advanced speed scaling, swing error pushback, in-combat and out-of-combat opacity, fade when idle, separate left and right text switches, main/off/target text colors, and font choice.
+- Swing timer now includes the missing WeaponSwingTimer features: combined main/off bar with off-hand spark, partial off-hand timer, queued colors for Heroic Strike, Cleave, Maul and Raptor Strike with text colors, Paladin twist and GCD markers with color and marker offset, one-hand / dual-wield / two-hand switches, advanced speed scaling, swing error pushback, in-combat and out-of-combat opacity, fade when idle, separate left and right text switches, main/off/target text colors, and font choice.
 - Edit mode now always draws the screen grid while editing, with brighter lines and brighter center lines. The grid stays visible when Snap is off.
 - Live in-game test is still needed.
 

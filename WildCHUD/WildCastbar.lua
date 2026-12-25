@@ -346,17 +346,35 @@ function M.setup(hud, api)
     end
   end
 
-  local function schoolColorFor(name, spellID)
-    local d = db()
-    if not d or d.castSchoolColor ~= true then return nil end
+  local function schoolFor(name, spellID)
     local school = spellID and SCHOOL_OF[spellID]
     if not school and name then
       if LOC.en then name = LOC.en(name) or name end
       school = SCHOOL_NAMES[tostring(name):lower()]
     end
+    return school
+  end
+  local function schoolColorFor(name, spellID)
+    local d = db()
+    if not d or d.castSchoolColor ~= true then return nil end
+    local school = schoolFor(name, spellID)
     if not school then return nil end
     local key = "castSchool" .. school:sub(1, 1):upper() .. school:sub(2)
     return getColor(key)
+  end
+  local function schoolTextureFor(f)
+    local d = db()
+    if not d or d.castSchoolTex ~= true then return nil end
+    local school = schoolFor(f.castName, f.spellID)
+    if not school then return nil end
+    local key = "castSchoolTex" .. school:sub(1, 1):upper() .. school:sub(2)
+    local nm = type(d[key]) == "string" and d[key] or "Default"
+    return BAR_TEXTURES[nm]
+  end
+  local function castTextureNow(f)
+    local d = db()
+    local tex = schoolTextureFor(f) or (d and BAR_TEXTURES[d.castBarStyle]) or BAR_TEXTURES.Blizzard
+    pcall(f.status.SetStatusBarTexture, f.status, tex)
   end
   local function aimedAtPlayer(unit)
     if unit ~= "target" and unit ~= "focus" then return false end
@@ -366,12 +384,24 @@ function M.setup(hud, api)
     return false
   end
 
+  local function hsvColor(h)
+    local i = math.floor(h * 6)
+    local f = h * 6 - i
+    local q = 1 - f
+    i = i % 6
+    if i == 0 then return 1, f, 0 elseif i == 1 then return q, 1, 0
+    elseif i == 2 then return 0, 1, f elseif i == 3 then return 0, q, 1
+    elseif i == 4 then return f, 0, 1 else return 1, 0, q end
+  end
   local function setCastColor(f, channel, notInt, unit, sample)
     local d = db()
     if not d then return end
     local base
     if unit == "player" then
-      if d.castClassColor ~= false then
+      if d.castRainbow == true then
+        local r0, g0, b0 = hsvColor(((GetTime() or 0) * 0.15) % 1)
+        base = { r0, g0, b0, 1 }
+      elseif d.castClassColor ~= false then
         base = classColor()
       else
         base = getColor("castColorPlayer")
@@ -603,7 +633,7 @@ function M.setup(hud, api)
   local function setCastName(f, cast, e)
     local d = db()
     local show = d and d.castShowTarget
-    if show == nil then show = (e.unit == "target" or e.unit == "focus") end
+    if show == nil then show = true end
     if show then
       local tn, hex = targetInfoFor(e)
       if tn then
@@ -728,6 +758,7 @@ function M.setup(hud, api)
     local texOk = pcall(f.icon.SetTexture, f.icon, cast.texture)
     if not texOk then pcall(f.icon.SetTexture, f.icon, 134400) end
     setCastColor(f, cast.channel, cast.notInt, e.unit, false)
+    castTextureNow(f)
     applyFill(f, dur, cast.channel)
     applyText(f, dur, e.unit, cast.channel)
     updateChannelTicks(f, cast)

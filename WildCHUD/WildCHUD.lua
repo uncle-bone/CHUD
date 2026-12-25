@@ -8736,10 +8736,10 @@ local function buildMenu()
   m.swingTarget = check("Target", function(v) quietly("swing target " .. (v and "on" or "off")) end, 160)
   y = y - 26
   m.swingTargetOff = check("Target off hand", function(v) styleFlag("swingTargetOffOn", v) end, 16)
-  m.swingLabels = check("Labels", function(v) styleFlag("swingShowLabels", v) end, 160)
+  m.swingShowLeft = check("Left text", function(v) styleFlag("swingShowLeft", v) end, 220)
   y = y - 26
-  m.swingTime = check("Timers", function(v) styleFlag("swingShowTime", v) end, 16)
-  m.swingSparks = check("Sparks", function(v) styleFlag("swingSparks", v) end, 160)
+  m.swingShowRight = check("Right text", function(v) styleFlag("swingShowRight", v) end, 16)
+  m.swingSparks = check("Sparks", function(v) styleFlag("swingSparks", v) end, 220)
   y = y - 26
   m.swingFill = check("Fill from empty", function(v) styleFlag("swingFillEmpty", v) end, 16)
   m.swingBorder = check("Border", function(v) styleFlag("swingBorder", v) end, 160)
@@ -8764,7 +8764,6 @@ local function buildMenu()
   colorButton("Target", "swingColorTarget", { 0.8, 0.1, 0.1, 1 }, false, 160)
   y = y - 26
   colorButton("Target off", "swingColorTargetOff", { 0.8, 0.1, 0.1, 1 }, false, 16)
-  colorButton("Text", "swingColorText", { 1, 1, 1, 1 }, true, 220)
   y = y - 26
   colorButton("Main text", "swingColorMainText", { 1, 1, 1, 1 }, true, 16)
   colorButton("Off text", "swingColorOffText", { 1, 1, 1, 1 }, true, 220)
@@ -8782,9 +8781,6 @@ local function buildMenu()
   m.swingEnableTwo = check("Two-handing", function(v) styleFlag("swingEnableTwo", v) end, 16)
   m.swingErrorPushback = check("Swing error pushback", function(v) styleFlag("swingErrorPushback", v) end, 220)
   y = y - 26
-  m.swingShowLeft = check("Left text", function(v) styleFlag("swingShowLeft", v) end, 16)
-  m.swingShowRight = check("Right text", function(v) styleFlag("swingShowRight", v) end, 220)
-  y = y - 26
   m.swingFadeIdle = check("Fade when idle", function(v) styleFlag("swingFadeIdle", v) end, 16)
   m.swingQueuedColors = check("Queued colors", function(v) styleFlag("swingQueuedColors", v) end, 220)
   y = y - 26
@@ -8792,13 +8788,19 @@ local function buildMenu()
   m.swingAdvanced = check("Advanced speed scaling", function(v) styleFlag("swingAdvancedScaling", v) end, 220)
   y = y - 26
   m.swingInCombatAlpha = slider(0, 100, 5, "swingcombatalpha", "%d%%", "In combat: %d%%", 0)
-  m.swingPalaOffset = slider(0, 30, 1, "swingpaloff", "%d", "Paladin marker size: %d", 1)
-  y = y - 50
-  m.swingOocAlpha = slider(0, 100, 5, "swingooc", "%d%%", "Out of combat: %d%%", 0)
+  m.swingOocAlpha = slider(0, 100, 5, "swingooc", "%d%%", "Out of combat: %d%%", 1)
   y = y - 50
   m.swingFontFace = dropdown("Font", { { "Default", "Default" }, { "Arial Narrow", "Arial Narrow" }, { "Friz Quadrata", "Friz Quadrata" }, { "Friz Quadrata Bold", "Friz Quadrata Bold" }, { "Skull", "Skull" }, { "Morpheus", "Morpheus" }, { "Porky", "Porky" } },
     function() return db.swingFontFace or "Default" end, function(v) db.swingFontFace = v; styleRefresh() end)
   y = y - 4
+
+  heading("Target swing bar")
+  m.swingTw = slider(120, 600, 10, "swingtargetwidth", "%d", "Target width: %d", 0)
+  m.swingTh = slider(6, 36, 2, "swingtargetheight", "%d", "Target height: %d", 1)
+  y = y - 50
+  m.swingTf = slider(6, 24, 1, "swingtargetfont", "%d", "Target text: %d", 0)
+  m.swingTa = slider(15, 100, 5, "swingtargetalpha", "%d%%", "Target opacity: %d%%", 1)
+  y = y - 50
 
   heading("Warrior swing markers")
   m.swingSlamBar = check("Slam delay", function(v) styleFlag("swingSlamBar", v) end)
@@ -8808,6 +8810,7 @@ local function buildMenu()
   colorButton("Slam marker", "swingColorSlam", { 0.9, 0.15, 0.05, 1 }, false, 160)
   y = y - 26
   m.swingSlamMs = slider(20, 500, 5, "swingslamdelay", "%d", "Slam delay: %d ms", 0)
+  m.swingPalaOffset = slider(0, 30, 1, "swingpaloff", "%d", "Paladin marker offset: %d", 1)
   y = y - 50
 
   heading("Paladin swing markers")
@@ -8847,6 +8850,7 @@ local function buildMenu()
   y = y - 26
   m.castHide = check("Hide Blizzard bars", function(v) styleFlag("castHideBlizz", v) end, 16)
   m.castSparks = check("Spark", function(v) styleFlag("castSparks", v) end, 160)
+  m.castRainbow = check("Rainbow", function(v) styleFlag("castRainbow", v) end, 310)
   y = y - 26
   m.castShield = check("Shield", function(v) styleFlag("castShield", v) end, 16)
   m.castClass = check("Class color", function(v) styleFlag("castClassColor", v) end, 160)
@@ -8858,18 +8862,15 @@ local function buildMenu()
   m.castH = slider(10, 40, 2, "castheight", "%d", "Cast height: %d", 1)
   y = y - 50
   m.castText = slider(7, 24, 1, "casttext", "%d", "Cast text: %d", 0)
-  m.castIconSize = slider(8, 40, 1, "casticonsize", "%d", "Icon size: %d", 1)
+  m.castIconWidth = slider(8, 80, 1, "casticonwidth", "%d", "Icon width: %d", 1)
   y = y - 50
-  m.castIconWidth = slider(8, 80, 1, "casticonwidth", "%d", "Icon width: %d", 0)
-  m.castIconHeight = slider(8, 80, 1, "casticonheight", "%d", "Icon height: %d", 1)
+  m.castIconHeight = slider(8, 80, 1, "casticonheight", "%d", "Icon height: %d", 0)
   y = y - 50
   m.castIconX = slider(-200, 200, 1, "casticonx", "%d", "Icon X offset: %d", 0)
   m.castIconY = slider(-200, 200, 1, "casticony", "%d", "Icon Y offset: %d", 1)
   y = y - 50
   m.castIconMatch = check("Icon matches bar height", function(v) styleFlag("castIconMatch", v) end, 16)
   y = y - 26
-  m.castIconSide = dropdown("Icon side", { { "left", "Left" }, { "right", "Right" } },
-    function() return db.castIconSide or "left" end, function(v) db.castIconSide = v; styleRefresh() end)
   m.castAlpha = slider(15, 100, 5, "castopacity", "%d%%", "Cast opacity: %d%%", 0)
   y = y - 50
   m.castCombatAlpha = slider(15, 100, 5, "castcombatalpha", "%d%%", "In combat opacity: %d%%", 0)
@@ -8908,10 +8909,16 @@ local function buildMenu()
   m.castLatency = check("Latency zone", function(v) styleFlag("castLatency", v) end, 220)
   y = y - 26
   m.castSchoolColor = check("Spell school colors", function(v) styleFlag("castSchoolColor", v) end, 16)
+  m.castSchoolTex = check("Change texture by school", function(v) styleFlag("castSchoolTex", v) end, 220)
   y = y - 26
+  for _, sc in ipairs({ { "Physical", "Physical" }, { "Holy", "Holy" }, { "Fire", "Fire" }, { "Nature", "Nature" }, { "Frost", "Frost" }, { "Shadow", "Shadow" }, { "Arcane", "Arcane" } }) do
+    local key = "castSchoolTex" .. sc[1]
+    m[key] = dropdown(sc[2] .. " texture", { { "Default", "Default" }, { "Classic", "Classic" }, { "Plain", "Plain" }, { "Minimalist", "Minimalist" }, { "Cooldown Manager Bar", "Cooldown Manager" } },
+      function() return db[key] or "Default" end, function(v) db[key] = v; styleRefresh() end)
+  end
   m.castFontFace = dropdown("Font", { { "Default", "Default" }, { "Arial Narrow", "Arial Narrow" }, { "Friz Quadrata", "Friz Quadrata" }, { "Friz Quadrata Bold", "Friz Quadrata Bold" }, { "Skull", "Skull" }, { "Morpheus", "Morpheus" }, { "Porky", "Porky" } },
     function() return db.castFontFace or "Default" end, function(v) db.castFontFace = v; styleRefresh() end)
-  m.castQueue = slider(0, 100, 5, "castqueue", "%d%%", "Queue window: %d%%", 0)
+  m.castQueue = slider(0, 1, 0.05, "castqueue", "%.2f", "Queue window: %.2f s", 0)
   colorButton("Focus", "castColorFocus", { 0, 1, 0, 1 }, false, 16)
   colorButton("Important", "castColorImportant", { 1, 0.1, 0.9, 1 }, false, 220)
   y = y - 26
@@ -9062,8 +9069,6 @@ refreshMenu = function()
   if menu.castIcon then menu.castIcon:SetChecked(db.castIconOn ~= false) end
   if menu.castHide then menu.castHide:SetChecked(db.castHideBlizz ~= false) end
   if menu.swingTargetOff then menu.swingTargetOff:SetChecked(db.swingTargetOffOn ~= false) end
-  if menu.swingLabels then menu.swingLabels:SetChecked(db.swingShowLabels ~= false) end
-  if menu.swingTime then menu.swingTime:SetChecked(db.swingShowTime ~= false) end
   if menu.swingSparks then menu.swingSparks:SetChecked(db.swingSparks ~= false) end
   if menu.swingFill then menu.swingFill:SetChecked(db.swingFillEmpty ~= false) end
   if menu.swingBorder then menu.swingBorder:SetChecked(db.swingBorder == true) end
@@ -9097,10 +9102,12 @@ refreshMenu = function()
   if menu.castShowTarget then menu.castShowTarget:SetChecked(db.castShowTarget ~= false) end
   if menu.castHighlight then menu.castHighlight:SetChecked(db.castHighlight ~= false) end
   if menu.castInterruptFeedback then menu.castInterruptFeedback:SetChecked(db.castInterruptFeedback ~= false) end
-  if menu.castSuccessFlash then menu.castSuccessFlash:SetChecked(db.castSuccessFlash ~= false) end
+  if menu.castSuccessFlash then menu.castSuccessFlash:SetChecked(db.castSuccessFlash == true) end
+  if menu.castRainbow then menu.castRainbow:SetChecked(db.castRainbow == true) end
   if menu.castSuccessIcon then menu.castSuccessIcon:SetChecked(db.castSuccessIcon ~= false) end
   if menu.castLatency then menu.castLatency:SetChecked(db.castLatency ~= false) end
   if menu.castSchoolColor then menu.castSchoolColor:SetChecked(db.castSchoolColor == true) end
+  if menu.castSchoolTex then menu.castSchoolTex:SetChecked(db.castSchoolTex == true) end
   if menu.stance then menu.stance:SetChecked(db.stance ~= false) end
   if menu.minimap then menu.minimap:SetChecked(db.minimap ~= false) end
   if menu.overlay then menu.overlay:SetChecked(db.overlay and true or false) end
@@ -9135,14 +9142,18 @@ refreshMenu = function()
       { menu.swingOocAlpha, tonumber(db.swingOocAlpha) or 25 },
       { menu.swingInCombatAlpha, tonumber(db.swingInCombatAlpha) or 100 },
       { menu.swingPalaOffset, tonumber(db.swingPalaOffset) or 6 },
+      { menu.swingTw, tonumber(db.swingTargetW) or tonumber(db.swingW) or 300 },
+      { menu.swingTh, tonumber(db.swingTargetH) or tonumber(db.swingH) or 12 },
+      { menu.swingTf, tonumber(db.swingTargetFont) or tonumber(db.swingFont) or 10 },
+      { menu.swingTa, tonumber(db.swingTargetAlpha) or 100 },
       { menu.castW, tonumber(db.castW) or 220 }, { menu.castH, tonumber(db.castH) or 18 },
-      { menu.castText, tonumber(db.castText) or 12 }, { menu.castIconSize, tonumber(db.castIconSize) or 18 },
+      { menu.castText, tonumber(db.castText) or 12 },
       { menu.castAlpha, math.floor((db.castAlpha or 1) * 100 + 0.5) },
       { menu.castCombatAlpha, tonumber(db.castCombatAlpha) or 100 },
       { menu.castIconWidth, tonumber(db.castIconWidth) or tonumber(db.castIconSize) or 18 },
       { menu.castIconHeight, tonumber(db.castIconHeight) or tonumber(db.castIconSize) or 18 },
       { menu.castIconX, tonumber(db.castIconX) or 0 }, { menu.castIconY, tonumber(db.castIconY) or 0 },
-      { menu.castQueue, math.floor((tonumber(db.castQueue) or 0.4) * 100 + 0.5) } }) do
+      { menu.castQueue, tonumber(db.castQueue) or 0.4 } }) do
     if s[1] then   -- no utility row on the druid
       s[1]:SetValue(s[2])
       s[1].cap:SetText(T(s[1].capFmt):format(s[2]))
@@ -9443,6 +9454,7 @@ SlashCmdList["WILDCHUD"] = function(msg)
   elseif cmd == "swingwidth" or cmd == "swingheight" or cmd == "swingopacity" or cmd == "swinggap"
       or cmd == "swingfont" or cmd == "swingbackalpha" or cmd == "swingslamdelay" or cmd == "casticonsize"
       or cmd == "swingooc" or cmd == "swingcombatalpha" or cmd == "swingpaloff" or cmd == "castqueue"
+      or cmd == "swingtargetwidth" or cmd == "swingtargetheight" or cmd == "swingtargetfont" or cmd == "swingtargetalpha"
       or cmd == "castcombatalpha" or cmd == "casticonwidth" or cmd == "casticonheight" or cmd == "casticonx" or cmd == "casticony"
       or cmd == "castwidth" or cmd == "castheight" or cmd == "casttext" or cmd == "castopacity" then
     local n = tonumber(arg)
@@ -9457,13 +9469,17 @@ SlashCmdList["WILDCHUD"] = function(msg)
       elseif cmd == "swingooc" then db.swingOocAlpha = math.max(0, math.min(100, math.floor(n + 0.5)))
       elseif cmd == "swingcombatalpha" then db.swingInCombatAlpha = math.max(0, math.min(100, math.floor(n + 0.5)))
       elseif cmd == "swingpaloff" then db.swingPalaOffset = math.max(0, math.min(30, math.floor(n + 0.5)))
-      elseif cmd == "casticonsize" then db.castIconSize = math.max(8, math.min(40, math.floor(n + 0.5)))
+      elseif cmd == "swingtargetwidth" then db.swingTargetW = math.max(120, math.min(600, math.floor(n + 0.5)))
+      elseif cmd == "swingtargetheight" then db.swingTargetH = math.max(6, math.min(36, math.floor(n + 0.5)))
+      elseif cmd == "swingtargetfont" then db.swingTargetFont = math.max(6, math.min(24, math.floor(n + 0.5)))
+      elseif cmd == "swingtargetalpha" then db.swingTargetAlpha = math.max(15, math.min(100, math.floor(n + 0.5)))
+      elseif cmd == "casticonsize" then db.castIconWidth = math.max(8, math.min(80, math.floor(n + 0.5))); db.castIconHeight = db.castIconWidth
       elseif cmd == "castcombatalpha" then db.castCombatAlpha = math.max(15, math.min(100, math.floor(n + 0.5)))
       elseif cmd == "casticonwidth" then db.castIconWidth = math.max(8, math.min(80, math.floor(n + 0.5)))
       elseif cmd == "casticonheight" then db.castIconHeight = math.max(8, math.min(80, math.floor(n + 0.5)))
       elseif cmd == "casticonx" then db.castIconX = math.max(-200, math.min(200, math.floor(n + 0.5)))
       elseif cmd == "casticony" then db.castIconY = math.max(-200, math.min(200, math.floor(n + 0.5)))
-      elseif cmd == "castqueue" then db.castQueue = math.max(0, math.min(100, math.floor(n + 0.5))) / 100
+      elseif cmd == "castqueue" then db.castQueue = math.max(0, math.min(1, n))
       elseif cmd == "castwidth" then db.castW = math.max(100, math.min(600, math.floor(n + 0.5)))
       elseif cmd == "castheight" then db.castH = math.max(10, math.min(40, math.floor(n + 0.5)))
       elseif cmd == "casttext" then db.castText = math.max(7, math.min(24, math.floor(n + 0.5)))

@@ -208,13 +208,24 @@ function M.setup(hud, api)
     W.bh = setting("swingH", 6, 36, 12)
     W.gap = setting("swingGap", 0, 20, 2)
     W.balpha = clamp(d.swingAlpha, 0.15, 1, 1)
+    local isTarget = (row == W.tmain or row == W.toff)
+    local bw, bh, gap = W.bw, W.bh, W.gap
+    local fs = setting("swingFont", 6, 24, 10)
+    local alphaBase = W.balpha
+    if isTarget then
+      bw = setting("swingTargetW", 120, 600, W.bw)
+      bh = setting("swingTargetH", 6, 36, W.bh)
+      fs = setting("swingTargetFont", 6, 24, fs)
+      alphaBase = alphaBase * clamp(d.swingTargetAlpha, 15, 100, 100) / 100
+    end
+    row.bw, row.bh, row.gap = bw, bh, gap
     local b = row.bar
-    b:SetSize(W.bw, W.bh)
+    b:SetSize(bw, bh)
     local inCombat = (InCombatLockdown and plain(InCombatLockdown())) or false
     local editing = (hud.edit and hud.edit.on) or hud.menuShown
     local ooc = clamp(d.swingOocAlpha, 0, 100, 25) / 100
     local inc = clamp(d.swingInCombatAlpha, 0, 100, 100) / 100
-    local alpha = W.balpha * ((inCombat or editing) and inc or ooc)
+    local alpha = alphaBase * ((inCombat or editing) and inc or ooc)
     if d.swingFadeIdle == true and not inCombat and not editing and not row.live then alpha = 0 end
     b:SetAlpha(alpha)
     local c = getColor(row.colorKey)
@@ -255,18 +266,17 @@ function M.setup(hud, api)
     else
       b.back:Hide()
     end
-    local fs = setting("swingFont", 6, 24, 10)
     local fp = fontPath()
     b.text:SetTextColor(tc[1], tc[2], tc[3], tc[4])
     b.tag:SetTextColor(tc[1], tc[2], tc[3], tc[4])
     pcall(b.text.SetFont, b.text, fp, fs)
     pcall(b.tag.SetFont, b.tag, fp, fs)
-    row.tag:SetShown(d.swingShowLabels ~= false and d.swingShowLeft ~= false)
-    row.text:SetShown(d.swingShowTime ~= false and d.swingShowRight ~= false)
-    row.spark:SetSize(16, W.bh)
+    row.tag:SetShown(d.swingShowLeft ~= false)
+    row.text:SetShown(d.swingShowRight ~= false)
+    row.spark:SetSize(16, bh)
     if row.offSpark then
       local oc = getColor("swingColorOff")
-      row.offSpark:SetSize(16, W.bh)
+      row.offSpark:SetSize(16, bh)
       pcall(row.offSpark.SetVertexColor, row.offSpark, oc[1], oc[2], oc[3], oc[4] or 1)
     end
     if d.swingBorder == true then
@@ -319,7 +329,7 @@ function M.setup(hud, api)
   for _, en in ipairs({ "PLAYER_ENTER_COMBAT", "PLAYER_LEAVE_COMBAT", "PLAYER_TARGET_CHANGED", "UI_ERROR_MESSAGE" }) do
     pcall(ev.RegisterEvent, ev, en)
   end
-  for _, en in ipairs({ "UNIT_SPELLCAST_SENT", "UNIT_SPELLCAST_SUCCEEDED", "UNIT_SPELLCAST_FAILED", "UNIT_SPELLCAST_INTERRUPTED" }) do
+  for _, en in ipairs({ "UNIT_SPELLCAST_SENT", "UNIT_SPELLCAST_SUCCEEDED", "UNIT_SPELLCAST_FAILED", "UNIT_SPELLCAST_FAILED_QUIET", "UNIT_SPELLCAST_INTERRUPTED" }) do
     pcall(ev.RegisterUnitEvent, ev, en, "player")
   end
   ev:SetScript("OnEvent", function(_, event, a1, a2, a3, a4)
@@ -331,12 +341,19 @@ function M.setup(hud, api)
       if W.update then pcall(W.update) end
     elseif event == "UI_ERROR_MESSAGE" then
       if d.swingErrorPushback == true then
-        local m = _G and type(_G[tonumber(a2) or -1]) == "string" and _G[tonumber(a2) or -1] or (type(a1) == "string" and a1 or "")
+        local m = ""
+        if type(a2) == "string" then m = a2
+        else
+          local key = type(a1) == "number" and tonumber(a1) or nil
+          if key and _G and type(_G[key]) == "string" then m = _G[key] elseif type(a1) == "string" then m = a1 end
+        end
         m = tostring(m):lower()
         if m:find("range", 1, true) or m:find("facing", 1, true) or m:find("front", 1, true) or m:find("behind", 1, true) or m:find("too far", 1, true) then
           local now = GetTime()
           for _, row in ipairs(W.rows) do
-            if row.live and row.ends and row.ends - now < 0.8 then row.ends = row.ends + 0.5 end
+            if row.live and row.ends and row.ends - now < 0.8 then
+              row.ends = math.min(row.ends + 0.5, now + (row.swing or 2.5))
+            end
           end
         end
       end
@@ -357,9 +374,9 @@ function M.setup(hud, api)
       W.sentTarget = a2
       local q = queueKindFor(a4)
       if q then W.queued = q; applyStyle() end
-    elseif event == "UNIT_SPELLCAST_SUCCEEDED" or event == "UNIT_SPELLCAST_FAILED" or event == "UNIT_SPELLCAST_INTERRUPTED" then
+    elseif event == "UNIT_SPELLCAST_SUCCEEDED" or event == "UNIT_SPELLCAST_FAILED" or event == "UNIT_SPELLCAST_FAILED_QUIET" or event == "UNIT_SPELLCAST_INTERRUPTED" then
       if a1 == "player" then
-        local q = queueKindFor(a3)
+        local q = queueKindFor(a3) or queueKindFor(a2)
         if q and W.queued == q then W.queued = nil; applyStyle() end
       end
     end
@@ -372,7 +389,7 @@ function M.setup(hud, api)
       row.spark:Hide(); return
     end
     row.spark:ClearAllPoints()
-    row.spark:SetPoint("CENTER", row.bar, "LEFT", value * W.bw, 0)
+    row.spark:SetPoint("CENTER", row.bar, "LEFT", value * (row.bw or W.bw), 0)
     row.spark:Show()
   end
 
@@ -556,15 +573,17 @@ function M.setup(hud, api)
   end
 
   local function layoutRows(parent, rows, shown)
-    local y, n = 0, 0
+    local y, n, maxW = 0, 0, 0
     for _, row in ipairs(rows) do
       local b = row.bar
       if shown[row] then
+        local bw, bh, gp = row.bw or W.bw, row.bh or W.bh, row.gap or W.gap
         b:ClearAllPoints()
         b:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, -y)
-        b:SetSize(W.bw, W.bh)
+        b:SetSize(bw, bh)
         b:Show()
-        y = y + W.bh + W.gap
+        y = y + bh + gp
+        if bw > maxW then maxW = bw end
         n = n + 1
       else
         b:Hide()
@@ -572,7 +591,7 @@ function M.setup(hud, api)
       end
     end
     if n == 0 then return false end
-    parent:SetSize(W.bw, n * W.bh + math.max(0, n - 1) * W.gap)
+    parent:SetSize(math.max(1, maxW), math.max(1, y - (W.gap or 0)))
     return true
   end
 
@@ -628,7 +647,7 @@ function M.setup(hud, api)
     if combined and preview and W.rows[1].offSpark then
       local ov = (d.swingFillEmpty ~= false) and 0.4 or 0.6
       W.rows[1].offSpark:ClearAllPoints()
-      W.rows[1].offSpark:SetPoint("CENTER", W.rows[1].bar, "LEFT", ov * W.bw, 0)
+      W.rows[1].offSpark:SetPoint("CENTER", W.rows[1].bar, "LEFT", ov * (W.rows[1].bw or W.bw), 0)
       W.rows[1].offSpark:Show()
     elseif W.rows[1].offSpark and not (combined and W.rows[1].live) then
       W.rows[1].offSpark:Hide()
