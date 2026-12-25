@@ -1,4 +1,4 @@
--- WildCHUD 0.2.27. One display that follows your class and your spec.
+-- WildCHUD 0.2.28. One display that follows your class and your spec.
 -- WildCHUD is an edited copy of CHUD 0.1.15. Original code and art: LimJahey1337; see NOTICE.txt.
 -- (c) 2026 LimJahey1337, all rights reserved (see NOTICE.txt).
 -- WildCHUD's core (2026-10-23 [B]): the framework every class HUD shares, cut out of Priest HUD 0.1.1 so that one fix
@@ -61,7 +61,7 @@
 --   (/wchud is short for /chud)
 
 local ADDON, ns = ...
-local VERSION = "0.2.27"
+local VERSION = "0.2.28"
 local _, CLASS = UnitClass("player")
 local C = ns and ns.classes and ns.classes[CLASS]   -- the class's file (Classes\*.lua): what its specs show
 if not C then return end
@@ -5410,16 +5410,16 @@ local function update()
   hud.mirApply()     -- a heal over time's own-or-target choice follows the target
   hud.cc.update(mode)   -- 0.1.3: Clearcasting's brackets
   if hud.sideUpdate then hud.sideUpdate(hasTarget) end   -- personal: extra bar for procs and passive target debuffs
-  if hud.wstUpdate then hud.wstUpdate() end   -- WildCHUD 0.2.22: built-in swing timer
+  if hud.wstUpdate then pcall(hud.wstUpdate) end   -- WildCHUD 0.2.22: built-in swing timer
   if hud.stanceUpdate then hud.stanceUpdate() end   -- WildCHUD 0.2.16: the movable stance / aura bar
-  if hud.castBarsUpdate then hud.castBarsUpdate() end   -- WildCHUD 0.2.22: built-in cast bars
+  if hud.castBarsUpdate then pcall(hud.castBarsUpdate) end   -- WildCHUD 0.2.22: built-in cast bars
 
   -- 2.4.0: the low-mana warning is gone. Forever hides mana from add-ons in combat, so it could only
   -- fire out of combat, under a mana bar already showing the percentage. His: "setting a command for
   -- something that does nothing doesnt need to be honored" - its command went with it.
   local wt = #warnings > 0 and table.concat(warnings, "   ") or ""
   if hud.warnLast ~= wt then hud.warnLast = wt; warnText:SetText(wt) end
-  if not inCombat and hud.ensureClicks then hud.ensureClicks() end   -- personal addition: place/arm the click buttons for every form
+  if not inCombat and hud.ensureClicks then pcall(hud.ensureClicks) end   -- personal addition: place/arm the click buttons for every form
   drawSpark()
 end
 hud.doUpdate = update
@@ -7615,8 +7615,8 @@ function E.start()
   if menu then menu:Hide() end
   E.bar():Show()
   E.show(currentModeKey())   -- the live form, never the last one drawn
-  if hud.wstUpdate then hud.wstUpdate() end
-  if hud.castBarsUpdate then hud.castBarsUpdate() end
+  if hud.wstUpdate then pcall(hud.wstUpdate) end
+  if hud.castBarsUpdate then pcall(hud.castBarsUpdate) end
 end
 
 function E.stop()
@@ -7650,7 +7650,7 @@ function E.stop()
   setLocked(db.locked)
   hud.clickSig, hud.clickNext, hud.clickArmKey = nil, nil, nil   -- personal addition: re-measure the click buttons after editing
   currentMode = nil; update()
-  if hud.castBarsUpdate then hud.castBarsUpdate() end
+  if hud.castBarsUpdate then pcall(hud.castBarsUpdate) end
 end
 
 -- Combat closes every window that is not for combat (his rule, 2026-10-10: "enter combat should always close any
@@ -8383,6 +8383,66 @@ local function buildMenu()
     y = y - 28
     return b
   end
+  local function styleRefresh()
+    if hud.wstUpdate then pcall(hud.wstUpdate) end
+    if hud.castBarsUpdate then pcall(hud.castBarsUpdate) end
+  end
+  local function styleFlag(key, value)
+    db[key] = value
+    styleRefresh()
+  end
+  local function colorButton(text, key, def, alpha, x)
+    local b = CreateFrame("Button", nil, page, "BackdropTemplate")
+    b:SetSize(20, 20)
+    b:SetPoint("TOPLEFT", page, "TOPLEFT", x or 16, y - 2)
+    b:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
+    b.label = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    b.label:SetPoint("LEFT", b, "RIGHT", 4, 0)
+    LOC.fix(b.label, text)
+    function b.paint()
+      local c = type(db[key]) == "table" and db[key] or def
+      b:SetBackdropColor(c[1] or 1, c[2] or 1, c[3] or 1, alpha and (c[4] or 1) or 1)
+      b:SetBackdropBorderColor(0.75, 0.75, 0.75, 1)
+    end
+    b.paint()
+    m.colorBtns = m.colorBtns or {}
+    m.colorBtns[#m.colorBtns + 1] = b
+    b:SetScript("OnClick", function()
+      local c = type(db[key]) == "table" and db[key] or def
+      local r, g, bb, a = c[1] or 1, c[2] or 1, c[3] or 1, c[4] or 1
+      local function apply(restore)
+        local nr, ng, nb, na
+        if restore then
+          nr, ng, nb, na = restore.r, restore.g, restore.b, restore.a
+        else
+          nr, ng, nb = ColorPickerFrame:GetColorRGB()
+          na = alpha and (ColorPickerFrame.GetColorAlpha and ColorPickerFrame:GetColorAlpha()
+            or (OpacitySliderFrame and 1 - OpacitySliderFrame:GetValue())) or 1
+        end
+        db[key] = { nr, ng, nb, na or 1 }
+        b.paint()
+        styleRefresh()
+      end
+      local prev = { r = r, g = g, b = bb, a = a }
+      if ColorPickerFrame.SetupColorPickerAndShow then
+        ColorPickerFrame:SetupColorPickerAndShow({
+          r = r, g = g, b = bb, opacity = a, hasOpacity = alpha and true or false,
+          swatchFunc = function() apply() end,
+          opacityFunc = function() apply() end,
+          cancelFunc = function() apply(prev) end,
+        })
+      else
+        ColorPickerFrame.func = function() apply() end
+        ColorPickerFrame.opacityFunc = function() apply() end
+        ColorPickerFrame.cancelFunc = function() apply(prev) end
+        ColorPickerFrame.hasOpacity = alpha and true or false
+        ColorPickerFrame.opacity = 1 - (a or 1)
+        ColorPickerFrame:SetColorRGB(r, g, bb)
+        ColorPickerFrame:Hide(); ColorPickerFrame:Show()
+      end
+    end)
+    return b
+  end
   local function newPage()
     page = m.scrollChild
     y = -6
@@ -8556,30 +8616,86 @@ local function buildMenu()
     m.opacity = slider(10, 100, 5, "opacity", "%d%%", "Opacity: %d%%")
   end
 
-  -- WildCHUD 0.2.26: native swing timer and cast bar controls live here, in the normal menu
+  -- WildCHUD 0.2.28: native swing timer and cast bar controls (original WeaponSwingTimer / PlayersCastbars looks)
   heading("Swing timer")
   m.swing = check("Swing timer", function(v) quietly("swing " .. (v and "on" or "off")) end)
-  m.swingMain = check("Swing timer: Main Hand", function(v) quietly("swing main " .. (v and "on" or "off")) end)
-  m.swingOff = check("Swing timer: Off Hand", function(v) quietly("swing off " .. (v and "on" or "off")) end)
-  m.swingRanged = check("Swing timer: Ranged", function(v) quietly("swing ranged " .. (v and "on" or "off")) end)
-  m.swingTarget = check("Swing timer: Target", function(v) quietly("swing target " .. (v and "on" or "off")) end)
+  m.swingMain = check("Main hand", function(v) quietly("swing main " .. (v and "on" or "off")) end, 16)
+  m.swingOff = check("Off hand", function(v) quietly("swing off " .. (v and "on" or "off")) end, 160)
+  y = y - 26
+  m.swingRanged = check("Ranged", function(v) quietly("swing ranged " .. (v and "on" or "off")) end, 16)
+  m.swingTarget = check("Target", function(v) quietly("swing target " .. (v and "on" or "off")) end, 160)
+  y = y - 26
+  m.swingTargetOff = check("Target off hand", function(v) styleFlag("swingTargetOffOn", v) end, 16)
+  m.swingLabels = check("Labels", function(v) styleFlag("swingShowLabels", v) end, 160)
+  y = y - 26
+  m.swingTime = check("Timers", function(v) styleFlag("swingShowTime", v) end, 16)
+  m.swingSparks = check("Sparks", function(v) styleFlag("swingSparks", v) end, 160)
+  y = y - 26
+  m.swingFill = check("Fill from empty", function(v) styleFlag("swingFillEmpty", v) end, 16)
+  m.swingBorder = check("Border", function(v) styleFlag("swingBorder", v) end, 160)
+  y = y - 26
   m.swingW = slider(120, 600, 10, "swingwidth", "%d", "Swing width: %d", 0)
   m.swingH = slider(6, 36, 2, "swingheight", "%d", "Swing height: %d", 1)
   y = y - 50
-  m.swingAlpha = slider(15, 100, 5, "swingopacity", "%d%%", "Swing opacity: %d%%")
+  m.swingGap = slider(0, 20, 1, "swinggap", "%d", "Swing gap: %d", 0)
+  m.swingFont = slider(6, 24, 1, "swingfont", "%d", "Swing text: %d", 1)
+  y = y - 50
+  m.swingAlpha = slider(15, 100, 5, "swingopacity", "%d%%", "Swing opacity: %d%%", 0)
+  m.swingBackAlpha = slider(0, 100, 5, "swingbackalpha", "%d%%", "Swing background: %d%%", 1)
+  y = y - 50
+  m.swingStyle = dropdown("Bar texture", { { "Classic", "Classic" }, { "Plain", "Plain" }, { "Minimalist", "Minimalist" }, { "Cooldown Manager Bar", "Cooldown Manager" } },
+    function() return db.swingBarStyle or "Classic" end, function(v) db.swingBarStyle = v; styleRefresh() end)
+  m.swingBorderStyle = dropdown("Border style", { { "Cooldown Manager Bar", "Cooldown Manager Bar" }, { "Cooldown Manager Bar (Grey)", "Cooldown Manager Bar (Grey)" }, { "Classic Castbar", "Classic Castbar" }, { "Classic Castbar (Gold)", "Classic Castbar (Gold)" }, { "Blizzard Swing Timer", "Blizzard Swing Timer" }, { "Black Pixel Line", "Black Pixel Line" } },
+    function() return db.swingBorderStyle or "Cooldown Manager Bar" end, function(v) db.swingBorderStyle = v; styleRefresh() end)
+  colorButton("Main hand", "swingColorMain", { 0.1, 0.1, 0.9, 1 }, false, 16)
+  colorButton("Off hand", "swingColorOff", { 0.1, 0.1, 0.9, 1 }, false, 160)
+  y = y - 26
+  colorButton("Ranged", "swingColorRanged", { 0.95, 0.95, 0.95, 1 }, false, 16)
+  colorButton("Target", "swingColorTarget", { 0.8, 0.1, 0.1, 1 }, false, 160)
+  y = y - 26
+  colorButton("Target off", "swingColorTargetOff", { 0.8, 0.1, 0.1, 1 }, false, 16)
+  colorButton("Text", "swingColorText", { 1, 1, 1, 1 }, true, 160)
+  y = y - 26
+
   heading("Cast bar")
   m.castBar = check("Cast bar", function(v) quietly("castbar " .. (v and "on" or "off")) end)
-  m.castTarget = check("Cast bar: Target", function(v) quietly("castbar target " .. (v and "on" or "off")) end)
-  m.castFocus = check("Cast bar: Focus", function(v) quietly("castbar focus " .. (v and "on" or "off")) end)
-  m.castPet = check("Cast bar: Pet", function(v) quietly("castbar pet " .. (v and "on" or "off")) end)
-  m.castIcon = check("Cast bar icon", function(v) db.castIconOn = v; if hud.castBarsUpdate then hud.castBarsUpdate() end end)
-  m.castHide = check("Hide Blizzard target/focus cast bars", function(v) db.castHideBlizz = v; if hud.castBarsUpdate then hud.castBarsUpdate() end end)
-  m.castW = slider(140, 520, 10, "castwidth", "%d", "Cast width: %d", 0)
-  m.castH = slider(10, 36, 2, "castheight", "%d", "Cast height: %d", 1)
+  m.castTarget = check("Target", function(v) quietly("castbar target " .. (v and "on" or "off")) end, 16)
+  m.castFocus = check("Focus", function(v) quietly("castbar focus " .. (v and "on" or "off")) end, 160)
+  y = y - 26
+  m.castPet = check("Pet", function(v) quietly("castbar pet " .. (v and "on" or "off")) end, 16)
+  m.castIcon = check("Icon", function(v) styleFlag("castIconOn", v) end, 160)
+  y = y - 26
+  m.castHide = check("Hide Blizzard bars", function(v) styleFlag("castHideBlizz", v) end, 16)
+  m.castSparks = check("Spark", function(v) styleFlag("castSparks", v) end, 160)
+  y = y - 26
+  m.castShield = check("Shield", function(v) styleFlag("castShield", v) end, 16)
+  m.castClass = check("Class colour", function(v) styleFlag("castClassColor", v) end, 160)
+  y = y - 26
+  m.castDec = check("Show tenths", function(v) styleFlag("castDecimals", v and 1 or 0) end, 16)
+  m.castTrunc = check("Cut long names", function(v) styleFlag("castTruncateName", v) end, 160)
+  y = y - 26
+  m.castW = slider(100, 600, 10, "castwidth", "%d", "Cast width: %d", 0)
+  m.castH = slider(10, 40, 2, "castheight", "%d", "Cast height: %d", 1)
   y = y - 50
-  m.castText = slider(7, 22, 1, "casttext", "%d", "Cast text: %d", 0)
-  m.castAlpha = slider(15, 100, 5, "castopacity", "%d%%", "Cast opacity: %d%%", 1)
+  m.castText = slider(7, 24, 1, "casttext", "%d", "Cast text: %d", 0)
+  m.castIconSize = slider(8, 40, 1, "casticonsize", "%d", "Icon size: %d", 1)
   y = y - 50
+  m.castAlpha = slider(15, 100, 5, "castopacity", "%d%%", "Cast opacity: %d%%")
+  m.castStyle = dropdown("Bar texture", { { "Blizzard", "Blizzard" }, { "Classic", "Classic" }, { "Plain", "Plain" }, { "Minimalist", "Minimalist" }, { "Cooldown Manager Bar", "Cooldown Manager" } },
+    function() return db.castBarStyle or "Blizzard" end, function(v) db.castBarStyle = v; styleRefresh() end)
+  m.castIconSide = dropdown("Icon side", { { "left", "Left" }, { "right", "Right" } },
+    function() return db.castIconSide or "left" end, function(v) db.castIconSide = v; styleRefresh() end)
+  m.castTimer = dropdown("Timer format", { { "auto", "Original" }, { "both", "1.2 / 2.5" }, { "remaining", "1.2" }, { "none", "Off" } },
+    function() return db.castTimerFmt or "auto" end, function(v) db.castTimerFmt = v; styleRefresh() end)
+  colorButton("Background", "castColorBg", { 0, 0, 0, 1 }, true, 16)
+  colorButton("Your cast", "castColorPlayer", { 0.95, 0.78, 0.35, 1 }, true, 160)
+  y = y - 26
+  colorButton("Target/Focus", "castColorTarget", { 0, 1, 0, 1 }, false, 16)
+  colorButton("Pet", "castColorPet", { 0.4, 0.8, 1, 1 }, false, 160)
+  y = y - 26
+  colorButton("Can't interrupt", "castColorProtected", { 1, 0.5, 0, 1 }, false, 16)
+  colorButton("Text", "castColorText", { 1, 1, 1, 1 }, true, 160)
+  y = y - 26
 
   -- 2.4.0, his: "couldnt we just put layout in general and look in edit" and "edit just needs to be a tiny bar
   -- that says edit". One page, no tabs: the Look settings live in edit mode's bar now.
@@ -8652,9 +8768,17 @@ local function buildMenu()
   m.status:SetPoint("BOTTOM", m, "BOTTOM", 0, 12)
 
   m:SetScript("OnShow", function()
+    hud.menuShown = true
     if m.scroll and m.scroll.SetVerticalScroll then m.scroll:SetVerticalScroll(0) end
     if m.scroll and m.scroll.UpdateScrollChildRect then m.scroll:UpdateScrollChildRect() end
     refreshMenu()
+    if hud.wstUpdate then pcall(hud.wstUpdate) end
+    if hud.castBarsUpdate then pcall(hud.castBarsUpdate) end
+  end)
+  m:HookScript("OnHide", function()
+    hud.menuShown = false
+    if hud.wstUpdate then pcall(hud.wstUpdate) end
+    if hud.castBarsUpdate then pcall(hud.castBarsUpdate) end
   end)
   m:Hide()
   return m
@@ -8696,9 +8820,20 @@ refreshMenu = function()
   if menu.castBar then menu.castBar:SetChecked(db.castOn ~= false) end
   if menu.castTarget then menu.castTarget:SetChecked(db.castTargetOn ~= false) end
   if menu.castFocus then menu.castFocus:SetChecked(db.castFocusOn ~= false) end
-  if menu.castPet then menu.castPet:SetChecked(db.castPetOn ~= false) end
+  if menu.castPet then menu.castPet:SetChecked(db.castPetOn == true) end
   if menu.castIcon then menu.castIcon:SetChecked(db.castIconOn ~= false) end
   if menu.castHide then menu.castHide:SetChecked(db.castHideBlizz ~= false) end
+  if menu.swingTargetOff then menu.swingTargetOff:SetChecked(db.swingTargetOffOn ~= false) end
+  if menu.swingLabels then menu.swingLabels:SetChecked(db.swingShowLabels ~= false) end
+  if menu.swingTime then menu.swingTime:SetChecked(db.swingShowTime ~= false) end
+  if menu.swingSparks then menu.swingSparks:SetChecked(db.swingSparks ~= false) end
+  if menu.swingFill then menu.swingFill:SetChecked(db.swingFillEmpty ~= false) end
+  if menu.swingBorder then menu.swingBorder:SetChecked(db.swingBorder == true) end
+  if menu.castSparks then menu.castSparks:SetChecked(db.castSparks ~= false) end
+  if menu.castShield then menu.castShield:SetChecked(db.castShield ~= false) end
+  if menu.castClass then menu.castClass:SetChecked(db.castClassColor ~= false) end
+  if menu.castDec then menu.castDec:SetChecked(db.castDecimals ~= 0) end
+  if menu.castTrunc then menu.castTrunc:SetChecked(db.castTruncateName and true or false) end
   if menu.stance then menu.stance:SetChecked(db.stance ~= false) end
   if menu.minimap then menu.minimap:SetChecked(db.minimap ~= false) end
   if menu.overlay then menu.overlay:SetChecked(db.overlay and true or false) end
@@ -8726,14 +8861,18 @@ refreshMenu = function()
       { menu.gapBottom, hud.rowGap("bottom") }, { menu.opacity, math.floor((db.opacity or 1) * 100 + 0.5) },
       { menu.squeeze, math.floor(hud.squeezeK() * 100 + 0.5) },
       { menu.swingW, tonumber(db.swingW) or 300 }, { menu.swingH, tonumber(db.swingH) or 12 },
+      { menu.swingGap, tonumber(db.swingGap) or 2 }, { menu.swingFont, tonumber(db.swingFont) or 10 },
       { menu.swingAlpha, math.floor((db.swingAlpha or 1) * 100 + 0.5) },
-      { menu.castW, tonumber(db.castW) or 260 }, { menu.castH, tonumber(db.castH) or 18 },
-      { menu.castText, tonumber(db.castText) or 11 }, { menu.castAlpha, math.floor((db.castAlpha or 1) * 100 + 0.5) } }) do
+      { menu.swingBackAlpha, tonumber(db.swingBackAlpha) or 50 },
+      { menu.castW, tonumber(db.castW) or 220 }, { menu.castH, tonumber(db.castH) or 18 },
+      { menu.castText, tonumber(db.castText) or 12 }, { menu.castIconSize, tonumber(db.castIconSize) or 18 },
+      { menu.castAlpha, math.floor((db.castAlpha or 1) * 100 + 0.5) } }) do
     if s[1] then   -- no utility row on the druid
       s[1]:SetValue(s[2])
       s[1].cap:SetText(T(s[1].capFmt):format(s[2]))
     end
   end
+  if menu.colorBtns then for _, b in ipairs(menu.colorBtns) do b.paint() end end
   -- 2026-12-06: the menu's Vertical waits in Compact, greyed and captioned so, as edit mode's does
   local cp = hud.compactOn()
   if cp then menu.squeeze.cap:SetText(T("Vertical: Compact")) end
@@ -8761,7 +8900,7 @@ function LOC.apply(code)
   LOC.retext()
   currentMode = nil; update()
   if hud.stanceRefresh then hud.stanceRefresh() end
-  if hud.castBarsUpdate then hud.castBarsUpdate() end
+  if hud.castBarsUpdate then pcall(hud.castBarsUpdate) end
   for _, s in ipairs(allSlots) do hud.fitLabel(s) end
   if E.on and E.form then E.show(E.form) end
   refreshMenu()
@@ -9022,20 +9161,25 @@ SlashCmdList["WILDCHUD"] = function(msg)
   elseif cmd == "swingconfig" or cmd == "swingoptions" then
     if menu then menu:Show(); refreshMenu() end
     say(T("Swing timer settings are in the /chud menu."))
-  elseif cmd == "swingwidth" or cmd == "swingheight" or cmd == "swingopacity"
+  elseif cmd == "swingwidth" or cmd == "swingheight" or cmd == "swingopacity" or cmd == "swinggap"
+      or cmd == "swingfont" or cmd == "swingbackalpha" or cmd == "casticonsize"
       or cmd == "castwidth" or cmd == "castheight" or cmd == "casttext" or cmd == "castopacity" then
     local n = tonumber(arg)
     if n then
       if cmd == "swingwidth" then db.swingW = math.max(120, math.min(600, math.floor(n + 0.5)))
       elseif cmd == "swingheight" then db.swingH = math.max(6, math.min(36, math.floor(n + 0.5)))
       elseif cmd == "swingopacity" then db.swingAlpha = math.max(15, math.min(100, math.floor(n + 0.5))) / 100
-      elseif cmd == "castwidth" then db.castW = math.max(140, math.min(520, math.floor(n + 0.5)))
-      elseif cmd == "castheight" then db.castH = math.max(10, math.min(36, math.floor(n + 0.5)))
-      elseif cmd == "casttext" then db.castText = math.max(7, math.min(22, math.floor(n + 0.5)))
+      elseif cmd == "swinggap" then db.swingGap = math.max(0, math.min(20, math.floor(n + 0.5)))
+      elseif cmd == "swingfont" then db.swingFont = math.max(6, math.min(24, math.floor(n + 0.5)))
+      elseif cmd == "swingbackalpha" then db.swingBackAlpha = math.max(0, math.min(100, math.floor(n + 0.5)))
+      elseif cmd == "casticonsize" then db.castIconSize = math.max(8, math.min(40, math.floor(n + 0.5)))
+      elseif cmd == "castwidth" then db.castW = math.max(100, math.min(600, math.floor(n + 0.5)))
+      elseif cmd == "castheight" then db.castH = math.max(10, math.min(40, math.floor(n + 0.5)))
+      elseif cmd == "casttext" then db.castText = math.max(7, math.min(24, math.floor(n + 0.5)))
       elseif cmd == "castopacity" then db.castAlpha = math.max(15, math.min(100, math.floor(n + 0.5))) / 100
       end
-      if cmd:sub(1, 5) == "swing" then if hud.wstUpdate then hud.wstUpdate() end
-      else if hud.castBarsUpdate then hud.castBarsUpdate() end end
+      if cmd:sub(1, 5) == "swing" then if hud.wstUpdate then pcall(hud.wstUpdate) end
+      else if hud.castBarsUpdate then pcall(hud.castBarsUpdate) end end
     end
   elseif cmd == "swing" then
     local w1, w2 = msg:match("^%s*%S*%s*(%S*)%s*(%S*)")
@@ -9306,7 +9450,7 @@ f:SetScript("OnEvent", function(self, event, a1, a2, a3, a4)
     if hud.minimapUpdate then hud.minimapUpdate() end   -- WildCHUD 0.2.6
     if not db.shown then hud:Hide() end
     if hud.stanceRefresh then hud.stanceRefresh() end
-    if hud.wstUpdate then hud.wstUpdate() end
+    if hud.wstUpdate then pcall(hud.wstUpdate) end
     C_Timer.After(0, function() if hud.stance and hud.stance.arm then hud.stance.arm() end end)
     return
   end
@@ -9392,7 +9536,7 @@ f:SetScript("OnEvent", function(self, event, a1, a2, a3, a4)
     hud.readTalents()
     if hud.stanceRefresh then hud.stanceRefresh() end
     if hud.wst and hud.wst.refresh then hud.wst.refresh() end
-    if hud.wstUpdate then hud.wstUpdate() end
+    if hud.wstUpdate then pcall(hud.wstUpdate) end
     currentMode = nil
     regen.last = nil
     hud.rangesDirty = true

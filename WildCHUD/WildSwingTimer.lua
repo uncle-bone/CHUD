@@ -1,5 +1,5 @@
 -- WildCHUD native swing timer. Self-contained: no external addon, no Ace libraries,
--- no separate settings window. Based on the WeaponSwingTimer layout and swing behavior.
+-- no separate settings window. Default look follows WeaponSwingTimer (used with permission).
 local ADDON, ns = ...
 local M = {}
 ns.NativeSwing = M
@@ -15,49 +15,88 @@ function M.setup(hud, api)
   W.theme = nil
   W.bw, W.bh, W.balpha, W.gap = 300, 12, 1, 2
 
+  local MEDIA = "Interface\\AddOns\\WildCHUD\\media\\wst\\"
+  local BAR_STYLES = {
+    ["Classic"] = MEDIA .. "Bar-Classic",
+    ["Plain"] = MEDIA .. "Bar-Plain",
+    ["Minimalist"] = MEDIA .. "Bar-Minimalist",
+    ["Cooldown Manager Bar"] = MEDIA .. "Bar-CooldownManager",
+  }
+  local BORDER_STYLES = {
+    ["Cooldown Manager Bar"] = { file = MEDIA .. "Border-CooldownManager", l = -5, t = 4, r = 4, b = -4 },
+    ["Cooldown Manager Bar (Grey)"] = { file = MEDIA .. "Border-CooldownManager-Grey", l = -5, t = 4, r = 4, b = -4 },
+    ["Classic Castbar"] = { file = MEDIA .. "Border-ClassicCastbar", l = -9, t = 9, r = 9, b = -8 },
+    ["Classic Castbar (Gold)"] = { file = MEDIA .. "Border-ClassicCastbar-Gold", l = -9, t = 9, r = 9, b = -8 },
+    ["Blizzard Swing Timer"] = { file = MEDIA .. "Border-BlizzardSwingTimer", l = -6, t = 6, r = 6, b = -6 },
+    ["Black Pixel Line"] = { file = MEDIA .. "Border-BlackPixelLine", l = -1, t = 1, r = 1, b = -1 },
+  }
+  local DEF_COLORS = {
+    swingColorMain = { 0.1, 0.1, 0.9, 1 },
+    swingColorOff = { 0.1, 0.1, 0.9, 1 },
+    swingColorRanged = { 0.95, 0.95, 0.95, 1 },
+    swingColorTarget = { 0.8, 0.1, 0.1, 1 },
+    swingColorTargetOff = { 0.8, 0.1, 0.1, 1 },
+    swingColorText = { 1, 1, 1, 1 },
+  }
+
   local function clamp(v, lo, hi, def)
     v = tonumber(v) or def
     if v < lo then v = lo elseif v > hi then v = hi end
     return v
   end
+  local function setting(key, lo, hi, def)
+    local d = db()
+    return clamp(d and d[key], lo, hi, def)
+  end
+  local function getColor(key)
+    local def = DEF_COLORS[key] or { 1, 1, 1, 1 }
+    local d = db()
+    local c = d and d[key]
+    if type(c) ~= "table" then return def end
+    return { tonumber(c[1]) or def[1], tonumber(c[2]) or def[2], tonumber(c[3]) or def[3], tonumber(c[4]) or def[4] }
+  end
+  local function fontPath()
+    local f = GameFontNormal and GameFontNormal:GetFont()
+    return f or STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.ttf"
+  end
 
-  local function newRow(parent, label, color)
+  local function newRow(parent, label, colorKey)
     local b = CreateFrame("StatusBar", nil, parent)
     b:EnableMouse(false)
-    b:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
+    b:SetStatusBarTexture(BAR_STYLES.Classic)
     b:SetMinMaxValues(0, 1)
     b:SetValue(0)
-    b.back = b:CreateTexture(nil, "BACKGROUND"); b.back:SetAllPoints()
-    b.back:SetColorTexture(0, 0, 0, 0.65)
-    b.edge = b:CreateTexture(nil, "BACKGROUND", nil, -2)
-    b.edge:SetPoint("TOPLEFT", -2, 2); b.edge:SetPoint("BOTTOMRIGHT", 2, -2)
-    b.edge:SetColorTexture(0, 0, 0, 0.95)
-    b.rim = b:CreateTexture(nil, "BACKGROUND", nil, -1)
-    b.rim:SetPoint("TOPLEFT", -1, 1); b.rim:SetPoint("BOTTOMRIGHT", 1, -1)
-    b.rim:SetColorTexture(0.42, 0.42, 0.45, 1)
-    b.gloss = b:CreateTexture(nil, "OVERLAY", nil, -8); b.gloss:SetAllPoints(); b.gloss:Hide()
-    b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    b.text:SetFontObject(_G.SystemFont_Tiny or GameFontHighlightSmall)
-    b.text:SetPoint("RIGHT", b, "RIGHT", -4, 0)
+    b.back = b:CreateTexture(nil, "BACKGROUND")
+    b.back:SetAllPoints()
+    b.back:SetColorTexture(0, 0, 0, 0.5)
+    b.border = CreateFrame("Frame", nil, b, "BackdropTemplate")
+    if b.border.SetFrameLevel then b.border:SetFrameLevel((b:GetFrameLevel() or 1) + 2) end
+    b.border:Hide()
+    b.spark = b:CreateTexture(nil, "OVERLAY", nil, 2)
+    b.spark:SetTexture(MEDIA .. "Spark")
+    if b.spark.SetBlendMode then pcall(b.spark.SetBlendMode, b.spark, "ADD") end
+    b.spark:Hide()
+    b.text = b:CreateFontString(nil, "OVERLAY")
+    b.text:SetPoint("RIGHT", b, "RIGHT", -5, 0)
+    b.text:SetJustifyH("RIGHT")
     b.text:SetText("")
-    b.tag = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    b.tag:SetFontObject(_G.SystemFont_Tiny or GameFontHighlightSmall)
-    b.tag:SetPoint("LEFT", b, "LEFT", 4, 0)
-    b.tag:SetTextColor(1, 1, 1, 0.85)
+    b.tag = b:CreateFontString(nil, "OVERLAY")
+    b.tag:SetPoint("LEFT", b, "LEFT", 5, 0)
+    b.tag:SetJustifyH("LEFT")
     LOC.fix(b.tag, label)
-    return { bar = b, text = b.text, color = color }
+    return { bar = b, text = b.text, tag = b.tag, spark = b.spark, colorKey = colorKey }
   end
 
   local f = CreateFrame("Frame", "WildCHUDPlayerSwingBar", hud)
   f:EnableMouse(false); f:Hide()
   W.playerFrame = f
   local defs = {
-    { kind = W.order[1], label = "Main Hand", color = { 1, 0.76, 0.28 } },
-    { kind = W.order[2], label = "Off Hand", color = { 0.68, 0.80, 1 } },
-    { kind = W.order[3], label = "Ranged", color = { 0.45, 0.92, 0.52 } },
+    { kind = W.order[1], label = "Main-Hand", colorKey = "swingColorMain" },
+    { kind = W.order[2], label = "Off-Hand", colorKey = "swingColorOff" },
+    { kind = W.order[3], label = "Ranged", colorKey = "swingColorRanged" },
   }
   for i, def in ipairs(defs) do
-    local row = newRow(f, def.label, def.color)
+    local row = newRow(f, def.label, def.colorKey)
     row.kind, row.label = def.kind, def.label
     W.rows[i] = row
     W.byKind[def.kind] = row
@@ -66,10 +105,10 @@ function M.setup(hud, api)
   local tf = CreateFrame("Frame", "WildCHUDTargetSwingBar", hud)
   tf:EnableMouse(false); tf:Hide()
   W.targetFrame = tf
-  local tmain = newRow(tf, "Target", { 0.82, 0.32, 0.32 })
+  local tmain = newRow(tf, "Target", "swingColorTarget")
   tmain.label = "Target"
-  local toff = newRow(tf, "Target Off Hand", { 0.68, 0.48, 0.48 })
-  toff.label = "Target Off Hand"
+  local toff = newRow(tf, "Target Off-Hand", "swingColorTargetOff")
+  toff.label = "Target Off-Hand"
   W.trows = { tmain, toff }
   W.tmain, W.toff = tmain, toff
 
@@ -106,36 +145,76 @@ function M.setup(hud, api)
 
   local function applyStyleRow(row)
     local d = db()
-    W.bw = clamp(d and d.swingW, 120, 600, 300)
-    W.bh = clamp(d and d.swingH, 6, 36, 12)
-    W.balpha = clamp(d and d.swingAlpha, 0.15, 1, 1)
+    if not d then return end
+    W.bw = setting("swingW", 120, 600, 300)
+    W.bh = setting("swingH", 6, 36, 12)
+    W.gap = setting("swingGap", 0, 20, 2)
+    W.balpha = clamp(d.swingAlpha, 0.15, 1, 1)
     local b = row.bar
     b:SetSize(W.bw, W.bh)
     b:SetAlpha(W.balpha)
-    if row.color then b:SetStatusBarColor(row.color[1], row.color[2], row.color[3], 1) end
-    local t = W.theme
-    local tex = (t and (t.barTex or t.comboAtlas)) or "Interface\\TargetingFrame\\UI-StatusBar"
-    b:SetStatusBarTexture(tex)
-    local bb = (t and t.barBack) or { 0, 0, 0, 0.65 }
-    b.back:SetColorTexture(bb[1], bb[2], bb[3], math.max(0.35, bb[4] or 0.65))
-    local rc = (t and t.rimColor) or { 0.42, 0.42, 0.45, 1 }
-    b.rim:Show(); b.rim:SetColorTexture(rc[1], rc[2], rc[3], rc[4] or 1)
-    local ec = (t and t.edgeColor) or { 0, 0, 0, 0.95 }
-    b.edge:Show(); b.edge:SetColorTexture(ec[1], ec[2], ec[3], ec[4] or 0.95)
-    if t and t.barGloss then b.gloss:SetTexture(t.barGloss); b.gloss:Show() else b.gloss:Hide() end
+    local c = getColor(row.colorKey)
+    b:SetStatusBarColor(c[1], c[2], c[3], c[4])
+    b:SetStatusBarTexture(BAR_STYLES[d.swingBarStyle] or BAR_STYLES.Classic)
+    local bgA = setting("swingBackAlpha", 0, 100, 50) / 100
+    if bgA > 0 then
+      b.back:SetColorTexture(0, 0, 0, bgA)
+      b.back:Show()
+    else
+      b.back:Hide()
+    end
+    local tc = getColor("swingColorText")
+    local fs = setting("swingFont", 6, 24, 10)
+    local fp = fontPath()
+    b.text:SetTextColor(tc[1], tc[2], tc[3], tc[4])
+    b.tag:SetTextColor(tc[1], tc[2], tc[3], tc[4])
+    pcall(b.text.SetFont, b.text, fp, fs)
+    pcall(b.tag.SetFont, b.tag, fp, fs)
+    row.tag:SetShown(d.swingShowLabels ~= false)
+    row.text:SetShown(d.swingShowTime ~= false)
+    row.spark:SetSize(16, W.bh)
+    if d.swingBorder == true then
+      local def = BORDER_STYLES[d.swingBorderStyle] or BORDER_STYLES["Cooldown Manager Bar"]
+      b.border:ClearAllPoints()
+      b.border:SetPoint("TOPLEFT", b, "TOPLEFT", def.l, def.t)
+      b.border:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", def.r, def.b)
+      b.border:SetBackdrop({ edgeFile = def.file, tile = true, tileSize = 16, edgeSize = 12 })
+      b.border:SetBackdropBorderColor(1, 1, 1, 1)
+      b.border:Show()
+    else
+      b.border:Hide()
+    end
+    row.tag:ClearAllPoints()
+    row.tag:SetPoint("LEFT", b, "LEFT", 5, 0)
+    row.text:ClearAllPoints()
+    row.text:SetPoint("RIGHT", b, "RIGHT", -5, 0)
   end
   local function applyStyle()
     for _, row in ipairs(W.rows) do applyStyleRow(row) end
     for _, row in ipairs(W.trows) do applyStyleRow(row) end
   end
 
+  local function placeSpark(row, value)
+    local d = db()
+    if not d or d.swingSparks == false then row.spark:Hide(); return end
+    if type(value) ~= "number" or value <= 0.005 or value >= 0.995 then
+      row.spark:Hide(); return
+    end
+    row.spark:ClearAllPoints()
+    row.spark:SetPoint("CENTER", row.bar, "LEFT", value * W.bw, 0)
+    row.spark:Show()
+  end
+
   local function clearRow(row)
     row.live, row.ends, row.swing = nil, nil, nil
     row.bar:SetValue(0)
     row.text:SetText("")
+    row.spark:Hide()
   end
 
   local function tickPlayer()
+    local d = db()
+    local fillEmpty = not d or d.swingFillEmpty ~= false
     local now, any = GetTime(), false
     for _, row in ipairs(W.rows) do
       if row.live then
@@ -143,14 +222,17 @@ function M.setup(hud, api)
         local left = row.ends - now
         if left < 0 then left = 0 end
         local span = row.swing or 1
-        local v = 1 - left / span
-        if v < 0 then v = 0 elseif v > 1 then v = 1 end
+        local ratio = left / span
+        if ratio < 0 then ratio = 0 elseif ratio > 1 then ratio = 1 end
+        local v = fillEmpty and ratio or (1 - ratio)
         row.bar:SetValue(v)
         row.text:SetText(left > 0 and string.format("%.1f", left) or "")
+        placeSpark(row, v)
         if left <= 0 then
           row.live = nil
           row.bar:SetValue(0)
           row.text:SetText("")
+          row.spark:Hide()
         end
       end
     end
@@ -167,24 +249,33 @@ function M.setup(hud, api)
 
   local function targetTick(self, elapsed)
     local d = db()
-    if not d or (hud.edit and hud.edit.on) then return end
+    if not d or (hud.edit and hud.edit.on) or hud.menuShown then return end
     if not W.targetOn() or not W.targetExists then return end
     local speed = W.tMainSpeed
     if type(speed) ~= "number" or speed <= 0 then return end
+    local fillEmpty = d.swingFillEmpty ~= false
     local e = (W.tMainElapsed or 0) + elapsed
     while e >= speed do e = e - speed end
     W.tMainElapsed = e
     local left = speed - e
-    W.tmain.bar:SetValue(e / speed)
+    local ratio = left / speed
+    local v = fillEmpty and ratio or (1 - ratio)
+    W.tmain.bar:SetValue(v)
     W.tmain.text:SetText(string.format("%.1f", left > 0 and left or 0))
-    local ospeed = W.tOffSpeed
-    if type(ospeed) == "number" and ospeed > 0 and W.toff.bar:IsShown() then
-      local oe = (W.tOffElapsed or 0) + elapsed
-      while oe >= ospeed do oe = oe - ospeed end
-      W.tOffElapsed = oe
-      local oleft = ospeed - oe
-      W.toff.bar:SetValue(oe / ospeed)
-      W.toff.text:SetText(string.format("%.1f", oleft > 0 and oleft or 0))
+    placeSpark(W.tmain, v)
+    if (d.swingTargetOffOn ~= false) and W.toff.bar:IsShown() then
+      local ospeed = W.tOffSpeed
+      if type(ospeed) == "number" and ospeed > 0 then
+        local oe = (W.tOffElapsed or 0) + elapsed
+        while oe >= ospeed do oe = oe - ospeed end
+        W.tOffElapsed = oe
+        local oleft = ospeed - oe
+        local oratio = oleft / ospeed
+        local ov = fillEmpty and oratio or (1 - oratio)
+        W.toff.bar:SetValue(ov)
+        W.toff.text:SetText(string.format("%.1f", oleft > 0 and oleft or 0))
+        placeSpark(W.toff, ov)
+      end
     end
   end
 
@@ -201,6 +292,7 @@ function M.setup(hud, api)
         n = n + 1
       else
         b:Hide()
+        row.spark:Hide()
       end
     end
     if n == 0 then return false end
@@ -213,46 +305,60 @@ function M.setup(hud, api)
     if not d then return end
     applyStyle()
     local edit = hud.edit and hud.edit.on
+    local preview = edit or (hud.menuShown and true) or false
+    local master = d.swingOn ~= false
     local combat = plain(hud.inCombat) or (InCombatLockdown and plain(InCombatLockdown())) or false
 
-    if edit then
-      for _, row in ipairs(W.rows) do if row.live then clearRow(row) end end
+    if preview ~= (W.sampling or false) then
+      W.sampling = preview
+      if preview then
+        for _, row in ipairs(W.rows) do if row.live then clearRow(row) end end
+        W.tMainElapsed, W.tOffElapsed = 0, 0
+      else
+        for _, row in ipairs(W.rows) do if not row.live then clearRow(row) end end
+        for _, row in ipairs(W.trows) do row.bar:SetValue(0); row.text:SetText(""); row.spark:Hide() end
+      end
     end
-    local master = d.swingOn ~= false
+
     local shown = {}
-    for i, row in ipairs(W.rows) do
-      local playShow = master and (row.live ~= nil or (combat and row.speed ~= nil))
-      local editShow = edit and (i == 1 or row.speed ~= nil)
-      local show = W.onKind(row.kind) and (playShow or editShow)
+    for _, row in ipairs(W.rows) do
+      local on = master and W.onKind(row.kind)
+      if not on then clearRow(row) end
+      local playShow = on and (row.live ~= nil or (combat and row.speed ~= nil))
+      local show = on and (preview or playShow)
       shown[row] = show
-      if edit and show and not row.live then
-        row.bar:SetValue(0.65)
-        row.text:SetText("1.2")
-      elseif not edit and not row.live then
-        row.bar:SetValue(0)
-        row.text:SetText("")
+      if show then
+        if preview then
+          local v = (d.swingFillEmpty ~= false) and 0.65 or 0.35
+          row.bar:SetValue(v)
+          row.text:SetText("1.2")
+          placeSpark(row, v)
+        elseif not row.live then
+          row.bar:SetValue(0)
+          row.text:SetText("")
+          row.spark:Hide()
+        end
       end
     end
     if not layoutRows(f, W.rows, shown) then f:Hide() else f:Show() end
 
     local tshown = {}
     for _, row in ipairs(W.trows) do tshown[row] = false end
-    local showTarget = W.targetOn() and (edit or (W.targetExists and W.tMainSpeed ~= nil))
+    local targetOn = master and d.swingTargetOn ~= false
+    local offOn = d.swingTargetOffOn ~= false
+    local showTarget = targetOn and (preview or (W.targetExists and W.tMainSpeed ~= nil))
     if showTarget then
-      if edit then
-        tshown[W.tmain] = true
-        tshown[W.toff] = true
-      else
-        tshown[W.tmain] = true
-        tshown[W.toff] = W.tOffSpeed ~= nil
-      end
+      tshown[W.tmain] = true
+      if preview or (W.tOffSpeed ~= nil) then tshown[W.toff] = offOn end
     end
     local anyT = layoutRows(tf, W.trows, tshown)
     if anyT then
       tf:Show()
-      if edit then
-        W.tmain.bar:SetValue(0.65); W.tmain.text:SetText("1.2")
-        W.toff.bar:SetValue(0.4); W.toff.text:SetText("1.8")
+      if preview then
+        local mv = (d.swingFillEmpty ~= false) and 0.65 or 0.35
+        local ov = (d.swingFillEmpty ~= false) and 0.4 or 0.6
+        W.tmain.bar:SetValue(mv); W.tmain.text:SetText("1.2"); placeSpark(W.tmain, mv)
+        W.toff.bar:SetValue(ov); W.toff.text:SetText("1.8"); placeSpark(W.toff, ov)
         tf:SetScript("OnUpdate", nil)
       else
         if W.tMainElapsed == nil then W.tMainElapsed = 0 end
@@ -261,6 +367,7 @@ function M.setup(hud, api)
     else
       tf:Hide()
       tf:SetScript("OnUpdate", nil)
+      for _, row in ipairs(W.trows) do row.bar:SetValue(0); row.text:SetText(""); row.spark:Hide() end
     end
   end
 
@@ -394,7 +501,7 @@ function M.setup(hud, api)
     put(W.order[1], mh); put(W.order[2], oh); put(W.order[3], ranged)
     if restart then
       for _, row in ipairs(W.rows) do
-        if row.live and row.speed and not (hud.edit and hud.edit.on) then startRow(row, row.speed) end
+        if row.live and row.speed and not (hud.edit and hud.edit.on) and not hud.menuShown then startRow(row, row.speed) end
       end
     end
   end
@@ -427,6 +534,7 @@ function M.setup(hud, api)
     local cfg = db()
     if not cfg or cfg.swingOn == false then return end
     if hud.edit and hud.edit.on then return end
+    if hud.menuShown then return end
     if type(d) ~= "number" or d <= 0 or d ~= d or d == math.huge then return end
     if type(k) ~= "number" then return end
     local row = W.byKind[k]
@@ -441,8 +549,8 @@ function M.setup(hud, api)
     W.update()
   end
   W.skin = function(t)
-    W.theme = t
-    if db() then sync(); W.update() end
+    -- The native swing timer keeps the WeaponSwingTimer look; it does not follow the WildCHUD theme.
+    if db() then pcall(sync); pcall(W.update) end
   end
   W.refreshSpeeds = function(restart)
     W.refreshPlayer(restart)

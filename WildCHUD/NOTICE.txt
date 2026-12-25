@@ -39,7 +39,8 @@ WeaponSwingTimer 3.1.0 (used with permission)
   WildCHUD's native swing timer (WildSwingTimer.lua) copies its layout and
   behavior with permission from the author. It is built into WildCHUD with its
   controls in the /chud menu, not as a separate add-on and with no separate
-  settings window.
+  settings window. Its bar, border and spark textures are included in media\wst
+  with permission.
 
 PlayersCastbars 1.2.12 (used with permission)
   PlayersCastbars is (c) its authors Ckraigfriend and Sicso.

@@ -1,5 +1,5 @@
 -- WildCHUD native cast bars. Self-contained: no external addon, no Ace libraries,
--- no separate settings window. Based on the PlayersCastbars look and unit logic.
+-- no separate settings window. Default look follows PlayersCastbars (used with permission).
 local ADDON, ns = ...
 local M = {}
 ns.NativeCastbar = M
@@ -9,15 +9,49 @@ function M.setup(hud, api)
   local plain, LOC = api.plain, api.LOC
   local db = api.db
 
-  local CAST_COLOR = { 0.95, 0.78, 0.35, 1 }
-  local CHANNEL_COLOR = { 0.30, 0.65, 1.0, 1 }
-  local PROTECTED_COLOR = { 0.85, 0.25, 0.20, 1 }
   local SAMPLE_SPELL = "Sample Spell"
+  local MEDIA = "Interface\\AddOns\\WildCHUD\\media\\wst\\"
+  local BAR_TEXTURES = {
+    ["Blizzard"] = "Interface\\TargetingFrame\\UI-StatusBar",
+    ["Classic"] = MEDIA .. "Bar-Classic",
+    ["Plain"] = MEDIA .. "Bar-Plain",
+    ["Minimalist"] = MEDIA .. "Bar-Minimalist",
+    ["Cooldown Manager Bar"] = MEDIA .. "Bar-CooldownManager",
+  }
+  local DEF_COLORS = {
+    castColorBg = { 0, 0, 0, 1 },
+    castColorPlayer = { 0.95, 0.78, 0.35, 1 },
+    castColorTarget = { 0, 1, 0, 1 },
+    castColorProtected = { 1, 0.5, 0, 1 },
+    castColorPet = { 0.4, 0.8, 1, 1 },
+    castColorText = { 1, 1, 1, 1 },
+  }
 
   local function clamp(v, lo, hi, def)
     v = tonumber(v) or def
     if v < lo then v = lo elseif v > hi then v = hi end
     return v
+  end
+  local function setting(key, lo, hi, def)
+    local d = db()
+    return clamp(d and d[key], lo, hi, def)
+  end
+  local function getColor(key)
+    local def = DEF_COLORS[key] or { 1, 1, 1, 1 }
+    local d = db()
+    local c = d and d[key]
+    if type(c) ~= "table" then return def end
+    return { tonumber(c[1]) or def[1], tonumber(c[2]) or def[2], tonumber(c[3]) or def[3], tonumber(c[4]) or def[4] }
+  end
+  local function classColor()
+    local _, class = UnitClass("player")
+    local c = RAID_CLASS_COLORS and class and RAID_CLASS_COLORS[class]
+    if c then return { c.r or 1, c.g or 1, c.b or 1, 1 } end
+    return { 1, 1, 1, 1 }
+  end
+  local function fontPath()
+    local f = GameFontHighlight and GameFontHighlight:GetFont() or GameFontNormal and GameFontNormal:GetFont()
+    return f or STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.ttf"
   end
   local function pick(bool, a, b)
     if C_CurveUtil and C_CurveUtil.EvaluateColorValueFromBoolean then
@@ -38,13 +72,10 @@ function M.setup(hud, api)
     local f = CreateFrame("Frame", name, hud)
     f:EnableMouse(false); f:Hide()
     f.back = f:CreateTexture(nil, "BACKGROUND"); f.back:SetAllPoints()
-    f.back:SetColorTexture(0, 0, 0, 0.85)
-    f.edge = f:CreateTexture(nil, "BACKGROUND", nil, -2)
-    f.edge:SetPoint("TOPLEFT", -2, 2); f.edge:SetPoint("BOTTOMRIGHT", 2, -2)
-    f.edge:SetColorTexture(0, 0, 0, 0.95)
-    f.rim = f:CreateTexture(nil, "BACKGROUND", nil, -1)
-    f.rim:SetPoint("TOPLEFT", -1, 1); f.rim:SetPoint("BOTTOMRIGHT", 1, -1)
-    f.rim:SetColorTexture(0.42, 0.42, 0.45, 1)
+    f.back:SetColorTexture(0, 0, 0, 1)
+    -- kept for compatibility with edit bounds; the PlayersCastbars look has no rim or edge art
+    f.edge = f:CreateTexture(nil, "BACKGROUND", nil, -2); f.edge:Hide()
+    f.rim = f:CreateTexture(nil, "BACKGROUND", nil, -1); f.rim:Hide()
 
     f.iconFrame = CreateFrame("Frame", nil, f)
     f.iconBack = f.iconFrame:CreateTexture(nil, "BACKGROUND"); f.iconBack:SetAllPoints()
@@ -74,13 +105,15 @@ function M.setup(hud, api)
     f.status:EnableMouse(false)
     f.status:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
     f.status:SetMinMaxValues(0, 1); f.status:SetValue(0)
-    f.nameText = f.status:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    f.spark = f.status:CreateTexture(nil, "OVERLAY", nil, 7)
+    f.spark:SetTexture("Interface\\CastingBar\\UI-CastingBar-Spark")
+    if f.spark.SetBlendMode then pcall(f.spark.SetBlendMode, f.spark, "ADD") end
+    f.spark:Hide()
+    f.nameText = f.status:CreateFontString(nil, "OVERLAY")
     f.nameText:SetJustifyH("LEFT")
-    f.nameText:SetPoint("LEFT", f.status, "LEFT", 4, 0)
     f.nameText:SetWordWrap(false)
-    f.timeText = f.status:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    f.timeText = f.status:CreateFontString(nil, "OVERLAY")
     f.timeText:SetJustifyH("RIGHT")
-    f.timeText:SetPoint("RIGHT", f.status, "RIGHT", -4, 0)
 
     return { key = key, unit = unit, label = label, frameName = name, bar = f,
       rxKey = "cast" .. (key == "player" and "" or key:sub(1, 1):upper() .. key:sub(2)) .. "RX",
@@ -107,7 +140,7 @@ function M.setup(hud, api)
     if unit == "player" then return true end
     if unit == "target" then return d.castTargetOn ~= false end
     if unit == "focus" then return d.castFocusOn ~= false end
-    if unit == "pet" then return d.castPetOn ~= false end
+    if unit == "pet" then return d.castPetOn == true end
     return false
   end
   W.setEnabled = function(on)
@@ -134,51 +167,102 @@ function M.setup(hud, api)
   local function applyStyle()
     local d = db()
     if not d then return end
-    local bw = clamp(d.castW, 140, 520, 260)
-    local bh = clamp(d.castH, 10, 36, 18)
-    local ts = clamp(d.castText, 7, 22, 11)
+    local bw = setting("castW", 100, 600, 220)
+    local bh = setting("castH", 8, 60, 18)
+    local ts = setting("castText", 6, 30, 12)
     local alpha = clamp(d.castAlpha, 0.15, 1, 1)
     local iconOn = d.castIconOn ~= false
+    local iconSide = d.castIconSide or "left"
+    local iconSize = setting("castIconSize", 8, 60, bh)
+    if iconSize > bh then iconSize = bh end
     local gap = iconOn and 3 or 0
-    local font = GameFontHighlightSmall:GetFont()
+    local statusW = math.max(30, bw - (iconOn and (iconSize + gap) or 0))
+    local fp = fontPath()
+    local tc = getColor("castColorText")
+    local bg = getColor("castColorBg")
+    local tex = BAR_TEXTURES[d.castBarStyle] or BAR_TEXTURES.Blizzard
     for _, e in ipairs(W.list) do
       local f = e.bar
-      f:SetSize(bw + (iconOn and bh or 0) + gap, bh)
+      f:SetSize(bw, bh)
       f:SetAlpha(alpha)
+      f.back:SetColorTexture(bg[1], bg[2], bg[3], bg[4])
       f.iconFrame:SetShown(iconOn)
       if iconOn then
-        f.iconFrame:ClearAllPoints()
-        f.iconFrame:SetPoint("LEFT", f, "LEFT", 0, 0)
-        f.iconFrame:SetSize(bh, bh)
         f.status:ClearAllPoints()
-        f.status:SetPoint("TOPLEFT", f, "TOPLEFT", bh + gap, 0)
-        f.status:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0)
+        if iconSide == "right" then
+          f.iconFrame:ClearAllPoints()
+          f.iconFrame:SetPoint("RIGHT", f, "RIGHT", 0, 0)
+          f.status:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
+          f.status:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -(iconSize + gap), 0)
+        else
+          f.iconFrame:ClearAllPoints()
+          f.iconFrame:SetPoint("LEFT", f, "LEFT", 0, 0)
+          f.status:SetPoint("TOPLEFT", f, "TOPLEFT", iconSize + gap, 0)
+          f.status:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0)
+        end
+        f.iconFrame:SetSize(iconSize, iconSize)
       else
         f.status:ClearAllPoints()
         f.status:SetAllPoints(f)
       end
-      f.nameText:SetFont(font, ts, "OUTLINE")
-      f.timeText:SetFont(font, ts, "OUTLINE")
-      local t = W.theme
-      local bb = (t and t.barBack) or { 0, 0, 0, 0.85 }
-      f.back:SetColorTexture(bb[1], bb[2], bb[3], math.max(0.6, bb[4] or 0.85))
-      local rc = (t and t.rimColor) or { 0.42, 0.42, 0.45, 1 }
-      f.rim:SetColorTexture(rc[1], rc[2], rc[3], rc[4] or 1)
-      local ec = (t and t.edgeColor) or { 0, 0, 0, 0.95 }
-      f.edge:SetColorTexture(ec[1], ec[2], ec[3], ec[4] or 0.95)
-      local tex = (t and (t.barTex or t.comboAtlas)) or "Interface\\TargetingFrame\\UI-StatusBar"
       f.status:SetStatusBarTexture(tex)
+      f.nameText:SetFont(fp, ts, "OUTLINE")
+      f.timeText:SetFont(fp, ts, "OUTLINE")
+      f.nameText:SetTextColor(tc[1], tc[2], tc[3], tc[4])
+      f.timeText:SetTextColor(tc[1], tc[2], tc[3], tc[4])
+      f.nameText:ClearAllPoints()
+      f.nameText:SetPoint("LEFT", f.status, "LEFT", 4, 0)
+      f.timeText:ClearAllPoints()
+      f.timeText:SetPoint("RIGHT", f.status, "RIGHT", -4, 0)
+      local fmt = d.castTimerFmt
+      if fmt == nil or fmt == "auto" then fmt = (e.unit == "player") and "both" or "remaining" end
+      local showTime = fmt ~= "none"
+      f.timeText:SetShown(showTime)
+      local reserve = showTime and (ts * 5.6) or 0
+      local nw = math.max(20, statusW - 8 - (d.castTruncateName and reserve or 0))
+      f.nameText:SetWidth(nw)
+      f.barW, f.barH, f.statusW = bw, bh, statusW
+      f.spark:SetSize(16, bh)
+      f.spark:ClearAllPoints()
+      local fillTex = f.status.GetStatusBarTexture and f.status:GetStatusBarTexture()
+      if fillTex then
+        f.spark:SetPoint("CENTER", fillTex, "RIGHT", 0, 0)
+      else
+        f.spark:SetPoint("CENTER", f.status, "RIGHT", 0, 0)
+      end
+      if d.castSparks == false then f.spark:Hide() end
     end
   end
 
-  local function setCastColor(f, channel, notInt)
-    local base = channel and CHANNEL_COLOR or CAST_COLOR
-    local r = pick(notInt, PROTECTED_COLOR[1], base[1])
-    local g = pick(notInt, PROTECTED_COLOR[2], base[2])
-    local b = pick(notInt, PROTECTED_COLOR[3], base[3])
-    local a = pick(notInt, PROTECTED_COLOR[4], base[4])
-    pcall(f.status.SetStatusBarColor, f.status, r, g, b, a)
-    pcall(f.shield.SetAlpha, f.shield, pick(notInt, 1, 0))
+  local function setCastColor(f, channel, notInt, unit, sample)
+    local d = db()
+    if not d then return end
+    local base
+    if unit == "player" then
+      if d.castClassColor ~= false then
+        base = classColor()
+      else
+        base = getColor("castColorPlayer")
+      end
+    elseif unit == "pet" then
+      base = getColor("castColorPet")
+    else
+      base = getColor("castColorTarget")
+    end
+    local prot = getColor("castColorProtected")
+    local r, g, b, a
+    if (unit == "target" or unit == "focus") and not sample then
+      r = pick(notInt, prot[1], base[1])
+      g = pick(notInt, prot[2], base[2])
+      b = pick(notInt, prot[3], base[3])
+      a = pick(notInt, prot[4], base[4])
+      local shieldOn = d.castShield ~= false
+      pcall(f.shield.SetAlpha, f.shield, pick(notInt, shieldOn and 1 or 0, 0))
+    else
+      r, g, b, a = base[1], base[2], base[3], base[4]
+      pcall(f.shield.SetAlpha, f.shield, 0)
+    end
+    pcall(f.status.SetStatusBarColor, f.status, r, g, b, a or 1)
   end
 
   local function makeNumericDuration(s, e)
@@ -267,14 +351,22 @@ function M.setup(hud, api)
     end
   end
 
-  local function applyText(f, dur)
-    local rem
-    if dur.GetRemainingDuration then rem = dur:GetRemainingDuration() end
-    local rp = plain(rem)
-    if type(rp) == "number" then
-      pcall(f.timeText.SetFormattedText, f.timeText, "%.1f", rp)
+  local function applyText(f, dur, unit)
+    local d = db()
+    if not d then return end
+    local fmt = d.castTimerFmt
+    if fmt == nil or fmt == "auto" then fmt = (unit == "player") and "both" or "remaining" end
+    if fmt == "none" then f.timeText:SetText(""); return end
+    local dec = (d.castDecimals == 0) and 0 or 1
+    local remObj = dur.GetRemainingDuration and dur:GetRemainingDuration()
+    local totObj = dur.GetTotalDuration and dur:GetTotalDuration()
+    local rem, tot = plain(remObj), plain(totObj)
+    if type(rem) == "number" and fmt == "both" and type(tot) == "number" then
+      pcall(f.timeText.SetText, f.timeText, string.format("%." .. dec .. "f / %." .. dec .. "f", rem, tot))
+    elseif type(rem) == "number" then
+      pcall(f.timeText.SetText, f.timeText, string.format("%." .. dec .. "f", rem))
     else
-      local ok = pcall(f.timeText.SetFormattedText, f.timeText, "%.1f", rem)
+      local ok = pcall(f.timeText.SetFormattedText, f.timeText, "%." .. dec .. "f", remObj)
       if not ok then pcall(f.timeText.SetText, f.timeText, "") end
     end
   end
@@ -287,9 +379,11 @@ function M.setup(hud, api)
     pcall(f.nameText.SetText, f.nameText, cast.name)
     local texOk = pcall(f.icon.SetTexture, f.icon, cast.texture)
     if not texOk then pcall(f.icon.SetTexture, f.icon, 134400) end
-    setCastColor(f, cast.channel, cast.notInt)
+    setCastColor(f, cast.channel, cast.notInt, e.unit, false)
     applyFill(f, dur, cast.channel)
-    applyText(f, dur)
+    applyText(f, dur, e.unit)
+    local d = db()
+    if d and d.castSparks ~= false then f.spark:Show() else f.spark:Hide() end
     return changed
   end
 
@@ -299,6 +393,7 @@ function M.setup(hud, api)
     if f:IsShown() then f:Hide(); changed = true end
     f.casting = nil
     f.dur, f.timerAt = nil, nil
+    pcall(f.spark.Hide, f.spark)
     return changed
   end
 
@@ -328,35 +423,61 @@ function M.setup(hud, api)
     end
   end
 
+  local function placePreview(f, e)
+    local d = db()
+    local fmt = d and d.castTimerFmt
+    if fmt == nil or fmt == "auto" then fmt = (e.unit == "player") and "both" or "remaining" end
+    local dec = (d and d.castDecimals == 0) and 0 or 1
+    local rem = string.format("%." .. dec .. "f", 1.5)
+    if fmt == "both" then
+      pcall(f.timeText.SetText, f.timeText, rem .. " / " .. string.format("%." .. dec .. "f", 2.5))
+    elseif fmt == "none" then
+      pcall(f.timeText.SetText, f.timeText, "")
+    else
+      pcall(f.timeText.SetText, f.timeText, rem)
+    end
+  end
+
   local function sync()
     local d = db()
     if not d then return end
     applyStyle()
     local edit = hud.edit and hud.edit.on
+    local preview = edit or (hud.menuShown and true) or false
     hookBlizz("TargetFrameSpellBar", "target")
     hookBlizz("FocusFrameSpellBar", "focus")
     restoreBlizz("TargetFrameSpellBar", "target")
     restoreBlizz("FocusFrameSpellBar", "focus")
-    if edit then
+    if preview then
+      W.wasPreview = true
       for _, e in ipairs(W.list) do
         local f = e.bar
-        f.casting = nil
-        f.dur, f.timerAt = nil, nil
-        f.status:SetMinMaxValues(0, 1)
-        f.status:SetValue(0.65)
-        setCastColor(f, false, false)
-        pcall(f.nameText.SetText, f.nameText, LOC.spell and LOC.spell(SAMPLE_SPELL) or SAMPLE_SPELL)
-        pcall(f.timeText.SetText, f.timeText, "1.5")
-        pcall(f.icon.SetTexture, f.icon, 134400)
-        f:Show()
+        if W.unitOn(e.unit) then
+          f.casting = nil
+          f.dur, f.timerAt = nil, nil
+          f.status:SetMinMaxValues(0, 1)
+          f.status:SetValue(0.65)
+          setCastColor(f, false, false, e.unit, true)
+          pcall(f.nameText.SetText, f.nameText, LOC.spell and LOC.spell(SAMPLE_SPELL) or SAMPLE_SPELL)
+          placePreview(f, e)
+          pcall(f.icon.SetTexture, f.icon, 134400)
+          if d.castSparks ~= false then f.spark:Show() else f.spark:Hide() end
+          f:Show()
+        else
+          f.casting = nil
+          f.dur, f.timerAt = nil, nil
+          f:Hide()
+          pcall(f.spark.Hide, f.spark)
+          pcall(f.shield.SetAlpha, f.shield, 0)
+        end
       end
-      W.wasEdit = true
-    elseif W.wasEdit then
-      W.wasEdit = false
+    elseif W.wasPreview then
+      W.wasPreview = false
       for _, e in ipairs(W.list) do
         e.bar:Hide()
         e.bar.casting = nil
         e.bar.dur, e.bar.timerAt = nil, nil
+        pcall(e.bar.spark.Hide, e.bar.spark)
       end
     end
   end
@@ -406,7 +527,7 @@ function M.setup(hud, api)
           local cx, cy = GetCursorPosition()
           local sc = hud:GetEffectiveScale() or 1
           local rx, ry = fr2[3] + (cx - fr2[1]) / sc, fr2[4] + (cy - fr2[2]) / sc
-          if hud.edit and hud.edit.align then rx, ry = hud.edit.align(rx, ry, e.w or 260, e.h or 18, fr) end
+          if hud.edit and hud.edit.align then rx, ry = hud.edit.align(rx, ry, e.w or 220, e.h or 18, fr) end
           local d = db()
           d[e.rxKey], d[e.ryKey] = math.floor(rx + 0.5), math.floor(ry + 0.5)
           W.update()
@@ -451,7 +572,7 @@ function M.setup(hud, api)
         fr:EnableMouse(false)
         fr:SetScript("OnDragStart", nil)
         fr:SetScript("OnDragStop", nil)
-        local w, h = fr:GetWidth() or 260, fr:GetHeight() or 18
+        local w, h = fr:GetWidth() or 220, fr:GetHeight() or 18
         local rx = type(d[e.rxKey]) == "number" and d[e.rxKey] or 0
         local ry = type(d[e.ryKey]) == "number" and d[e.ryKey] or nil
         if type(ry) ~= "number" then ry = slotBottom - 8 - h / 2 end
@@ -488,6 +609,7 @@ function M.setup(hud, api)
     local d = db()
     if not d then return end
     if hud.edit and hud.edit.on then return end
+    if hud.menuShown then return end
     if d.shown == false then
       for _, e in ipairs(W.list) do hideCast(e) end
       return
@@ -517,7 +639,7 @@ function M.setup(hud, api)
   W.poll = poll
   W.register = function() end
   W.skin = function(t)
-    W.theme = t
-    if db() then sync(); W.update() end
+    -- The native cast bars keep the PlayersCastbars look; they do not follow the WildCHUD theme.
+    if db() then pcall(sync); pcall(W.update) end
   end
 end

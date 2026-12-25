@@ -1,8 +1,8 @@
 # WildCHUD
 
-> **[Download WildCHUD 0.2.27 - Latest Stable](https://github.com/uncle-bone/CHUD/releases/download/v0.2.27/WildCHUD-0.2.27.zip)** ([release notes](https://github.com/uncle-bone/CHUD/releases/tag/v0.2.27))
+> **[Download WildCHUD 0.2.28 - Latest Stable](https://github.com/uncle-bone/CHUD/releases/download/v0.2.28/WildCHUD-0.2.28.zip)** ([release notes](https://github.com/uncle-bone/CHUD/releases/tag/v0.2.28))
 
-**Latest stable release: WildCHUD 0.2.27 for World of Warcraft Forever (interface 16001).** The package contains one install folder: `WildCHUD`. The swing timer and cast bars are native WildCHUD features now; they are not separate add-ons and they have no separate settings windows.
+**Latest stable release: WildCHUD 0.2.28 for World of Warcraft Forever (interface 16001).** The package contains one install folder: `WildCHUD`. The swing timer and cast bars are native WildCHUD features now; they are not separate add-ons and they have no separate settings windows.
 
 WildCHUD is a class HUD addon for WoW Forever, based on CHUD 0.1.15 by LimJahey1337. One movable display follows your spec: health and power bars, your spec's moves, your damage over time on the target, the procs your talents give, a utility row you can switch on, timers that keep running in combat, a native swing timer, native cast bars, a movable stance / aura bar, your class's buff reminders, and SpellActivationOverlay proc alerts built in. Supported classes: Priest, Hunter, Mage, Paladin, Warrior, Rogue, Shaman, Warlock and Druid.
 
@@ -12,7 +12,18 @@ Original CHUD code and art are (c) LimJahey1337, all rights reserved. See `WildC
 
 Install the `WildCHUD` folder from the ZIP into your `Interface/AddOns` folder. Do not install the ZIP file itself. Remove or disable any old separate `WeaponSwingTimer` or `PlayersCastbars` add-on folders, or you will get two timers and two cast bars.
 
-- [WildCHUD 0.2.27](https://github.com/uncle-bone/CHUD/releases/download/v0.2.27/WildCHUD-0.2.27.zip)
+- [WildCHUD 0.2.28](https://github.com/uncle-bone/CHUD/releases/download/v0.2.28/WildCHUD-0.2.28.zip)
+
+## What's new in 0.2.28
+
+- Swing timer and cast bars now use the original WeaponSwingTimer and PlayersCastbars looks, not WildCHUD theme colors or textures.
+- Swing timer settings now include width, height, gap, text size, opacity, background opacity, bar texture, border and border style, main/off/ranged/target colors, text color, labels, timers, sparks, fill from empty, and target off hand.
+- Cast bar settings now include width, height, text size, icon size, icon side, opacity, background color, class color or custom color, target/focus color, can't-interrupt color, pet color, text color, bar texture, timer format, tenths, truncate name, spark, shield, hide Blizzard bars, and per-unit switches. Pet cast bar is off by default, as in PlayersCastbars.
+- Swing timer and cast bars now preview live below the HUD while the `/chud` menu is open. The preview updates as you change each setting.
+- Disabled bars and disabled features no longer show in Edit mode or in the menu preview.
+- Click buttons are protected from errors in the swing timer and cast bar modules, so a module error cannot stop click-to-cast from arming.
+- Added the original WeaponSwingTimer bar, border and spark textures under `WildCHUD/media/wst/` with permission.
+- Live in-game test is still needed.
 
 ## What's new in 0.2.27
 
