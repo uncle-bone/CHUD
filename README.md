@@ -1,8 +1,8 @@
 # WildCHUD
 
-> **[Download WildCHUD 0.2.33 - Latest Stable](https://github.com/uncle-bone/CHUD/releases/download/v0.2.33/WildCHUD-0.2.33.zip)** ([release notes](https://github.com/uncle-bone/CHUD/releases/tag/v0.2.33))
+> **[Download WildCHUD 0.2.35 - Latest Stable](https://github.com/uncle-bone/CHUD/releases/download/v0.2.35/WildCHUD-0.2.35.zip)** ([release notes](https://github.com/uncle-bone/CHUD/releases/tag/v0.2.35))
 
-**Latest stable release: WildCHUD 0.2.33 for World of Warcraft Forever (interface 16001).** The package contains one install folder: `WildCHUD`. The swing timer and cast bars are native WildCHUD features now; they are not separate add-ons and they have no separate settings windows.
+**Latest stable release: WildCHUD 0.2.35 for World of Warcraft Forever (interface 16001).** The package contains one install folder: `WildCHUD`. The swing timer and cast bars are native WildCHUD features now; they are not separate add-ons and they have no separate settings windows.
 
 WildCHUD is a class HUD addon for WoW Forever, based on CHUD 0.1.15 by LimJahey1337. One movable display follows your spec: health and power bars, your spec's moves, your damage over time on the target, the procs your talents give, a utility row you can switch on, timers that keep running in combat, a native swing timer, native cast bars, a movable stance / aura bar, your class's buff reminders, and SpellActivationOverlay proc alerts built in. Supported classes: Priest, Hunter, Mage, Paladin, Warrior, Rogue, Shaman, Warlock and Druid.
 
@@ -12,7 +12,31 @@ Original CHUD code and art are (c) LimJahey1337, all rights reserved. See `WildC
 
 Install the `WildCHUD` folder from the ZIP into your `Interface/AddOns` folder. Do not install the ZIP file itself. Remove or disable any old separate `WeaponSwingTimer` or `PlayersCastbars` add-on folders, or you will get two timers and two cast bars.
 
+- [WildCHUD 0.2.35](https://github.com/uncle-bone/CHUD/releases/download/v0.2.35/WildCHUD-0.2.35.zip)
 - [WildCHUD 0.2.33](https://github.com/uncle-bone/CHUD/releases/download/v0.2.33/WildCHUD-0.2.33.zip)
+
+## What's new in 0.2.35
+
+- Hunter shot bar timing on WoW Forever: `PLAYER_SWING` is now the only Auto Shot reset, and the Auto Shot cast event no longer resets the timer. The swing duration is the cycle and the wind-up uses your ranged haste (`0.5 s / (1 + haste)`). A melee swing also restarts the shot countdown. The Auto Shot on/off state is asked again after a loading screen.
+- Wand users (Mage, Priest, Warlock) now get the shot bar on the Ranged row for wand Shoot: one-bar mode, shot text, Shoot delay timer, stand-still zone with the moving amber warning, and the shot colors. New **Wand shot bar** settings section.
+- New class helper bars, from SuperSwingTimer:
+  - Warrior: **Shield Block bar** under the swing bars with the time left and its own color.
+  - Rogue: **Slice & Dice bar** (flashes in the last 4 seconds) and **Energy tick bar**.
+  - Druid: **Energy tick bar** in Cat Form. Energy tick bars are off on Forever, where energy regenerates continuously.
+  - Hunter: **Cast clip bar** for Steady Shot, Aimed Shot and Multi-Shot. It turns green when the cast fits before the next Auto Shot, red when it delays the shot, and blue when there is no verdict yet. New **Cast color** button.
+  - Shaman: **Weave assist**: a safe-cast marker on the main-hand bar, a cast spark that turns red when the cast clips the swing, and a **Windfury ICD bar** (red, orange, then green when ready).
+- All new settings are class gated, have hover tooltips and sit on the Swing timer tab.
+- Live in-game test is still needed.
+
+## What's new in 0.2.34
+
+- Bear Form now tracks Clearcasting: added the Bear Form Clearcasting slot and buff ID 135700.
+- Queued attack colors now match by spell ID and class only: Maul (Druid), Raptor Strike (Hunter), Heroic Strike and Cleave (Warrior). Turning a queued attack off clears its color.
+- Fixed click-to-cast buttons that stayed dead after Edit mode closed.
+- Every menu setting, Edit mode control and track-a-spell control now has a hover tooltip.
+- Class-specific swing timer settings: Warrior markers and Cleave colors, Paladin markers, Maul queuing (Druid), Raptor Strike queuing and the Hunter shot bar.
+- Hunter shot bar: two-bar and one-bar modes, wind-up cast color, cooldown color, GCD gold, Auto Shot delay timer, Aimed Shot / Feign Death / Shoot / Multi-Shot / Steady Shot handling, and the ShotWindow stand-still zone with the amber warning while moving.
+- Live in-game test is still needed.
 
 ## What's new in 0.2.33
 

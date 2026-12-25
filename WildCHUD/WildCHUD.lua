@@ -3890,6 +3890,7 @@ end
 hud.parkClick = function(c)
   if not c then return end
   c.armedKey = nil
+  c.mouseOn = false   -- 0.2.34: the button was mouse-disabled; armForm must not think it is still on
   if c.on or c.vis ~= "hide" then
     c.on = false
     c:SetAttribute("type1", nil)
@@ -4880,7 +4881,25 @@ end
 
 hud.wst = {}
 hud.wst.setup = function()
-  ns.NativeSwing.setup(hud, { db = function() return db end, plain = plain, secret = secret, LOC = LOC })
+  -- 0.2.35: class helper bars read their player buffs through the HUD's own aura reader (findAura keeps
+  -- buffs through combat with its buff memory). The names are remembered when cast in combat.
+  SELF_BUFFS["Shield Block"], SELF_BUFFS["Slice and Dice"], SELF_BUFFS["Windfury Weapon"] = true, true, true
+  local function auraLeft(names)
+    for _, n in ipairs(names) do
+      local a = findAura("player", "HELPFUL", n)
+      if a then
+        local dur, exp = plain(a.duration), plain(a.expirationTime)
+        if type(exp) == "number" and exp > 0 then
+          local now = GetTime()
+          if type(dur) == "number" and dur > 0 then
+            local rem = exp - now
+            if rem > 0 then return rem, dur end
+          end
+        end
+      end
+    end
+  end
+  ns.NativeSwing.setup(hud, { db = function() return db end, plain = plain, secret = secret, LOC = LOC, spellName = spellNameOf, auraLeft = auraLeft })
   hud.wstUpdate = hud.wst.update
 end
 hud.wst.setup()
@@ -7054,8 +7073,48 @@ function E.reset()
 end
 
 -- The bar at the top of the screen: the form being edited, its Show box, snap, copy, reset, done; the look below.
+-- 0.2.34: hover tooltips for every setting, edit mode's controls included.
+E.tip = function(frame, tip, title)
+  if not frame or not tip then return end
+  if frame.SetMotionScriptsWhileDisabled then frame:SetMotionScriptsWhileDisabled(true) end
+  frame:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    if title and title ~= "" then
+      GameTooltip:AddLine(T(title), 1, 1, 1)
+      GameTooltip:AddLine(T(tip), 0.9, 0.9, 0.9, 1, true)
+    else
+      GameTooltip:SetText(T(tip), 1, 1, 1, 1, true)
+    end
+    GameTooltip:Show()
+  end)
+  frame:SetScript("OnLeave", function() GameTooltip:Hide() end)
+end
+E.TIPS = {
+  scale = "Size of the whole HUD.",
+  ["gap top"] = "Space between the icons in the top row.",
+  ["gap bottom"] = "Space between the icons in the bottom row.",
+  ["gap util"] = "Space between the icons in the utility row.",
+  vertical = "Vertical spacing between the HUD rows: 0% is tight, 100% is the stock spacing.",
+  ["Show"] = "Show the HUD in the form or spec you are editing.",
+  ["Snap"] = "Snap bars and icons to the grid while you drag them.",
+  ["Nametags"] = "Show a text label under each icon. Off hides every label.",
+  ["Size"] = "Text size of the icon labels, from 7 to 10 pixels.",
+  ["Caster art"] = "Art shown around the HUD out of form. Auto uses your race's art.",
+  ["Copy to all"] = "Copy the layout of the form or spec you are editing to every other form or spec.",
+  ["Reset"] = "Reset the layout of the form or spec you are editing.",
+  ["Done"] = "Close edit mode and return to the menu.",
+  ["Add"] = "Open the list of icons from other forms or specs that you can add.",
+  ["Proc bar"] = "Switch the proc and debuff bar between horizontal and vertical.",
+  ["Form"] = "Click to edit the HUD layout for this form or spec.",
+  ["Track a spell"] = "Type a spell name or spell ID, pick its kind, then click Add.",
+  ["Kind"] = "Pick the kind of tracker for the new icon: cooldown, buff or debuff.",
+  ["Add icon"] = "Add this spell to the bar as your own tracked icon.",
+}
 function E.bar()
   if E.tool then return E.tool end
+  local function etip(frame, key, title)
+    E.tip(frame, type(key) == "string" and E.TIPS[key] or key, title or (type(key) == "string" and key or nil))
+  end
   local t = CreateFrame("Frame", "WildCHUDEditBar", UIParent, "BasicFrameTemplateWithInset")
   t:SetSize(C.EDIT_WIDTH or 530, 314 + hud.EDIT_DY)   -- 2026-11-26: +52, the row spacings' second line; WildCHUD 0.1.0: + the druid's Caster art row (34); 2.4.0: +60 wide for the Show box; +152 tall for the Look section; 2.4.1: form row in, level row out; 0.1.0: -34, no Caster art row; 0.3.17: +28, Add from other specs; Hunter HUD 0.1.0: a class file's EDIT_WIDTH, 600 for "Show in Beast Mastery" (his: "beast mastery and marksmanship cause the done button to run off")
   t:SetPoint("TOP", UIParent, "TOP", 0, -90)
@@ -7078,6 +7137,7 @@ function E.bar()
     c.label:SetPoint("LEFT", c, "RIGHT", 2, 0)
     LOC.fix(c.label, label)
     c:SetScript("OnClick", function(self) onClick(self:GetChecked()) end)
+    if E.TIPS[label] then etip(c, label); etip(c.label, label) end
     return c
   end
   -- 2.4.0, his: "the show in form check boxes could be moved to edit on their respective drop downs, just a
@@ -7093,6 +7153,7 @@ function E.bar()
   local prev, gap = rowStart(-36), 0
   for _, f in ipairs(E.FORMS) do
     local c = box(f[2], prev, gap, 0, function() E.show(f[1]) end)
+    etip(c, "Form", f[2]); etip(c.label, "Form", f[2])
     t.forms[f[1]] = c
     prev, gap = c.label, 16
   end
@@ -7107,19 +7168,24 @@ function E.bar()
   t.copyAll = CreateFrame("Button", nil, t, "UIPanelButtonTemplate")
   t.copyAll:SetSize(130, 22); t.copyAll:SetPoint("LEFT", t.snap.label, "RIGHT", 14, 0); LOC.fix(t.copyAll, C.forms and "Copy to all forms" or "Copy to all specs")
   t.copyAll:SetScript("OnClick", function() E.copyAll() end)
+  etip(t.copyAll, "Copy to all")
   t.reset:SetSize(70, 22); t.reset:SetPoint("LEFT", t.copyAll, "RIGHT", 6, 0); LOC.fix(t.reset, "Reset")
   t.reset:SetScript("OnClick", function() E.reset() end)
+  etip(t.reset, "Reset")
   t.done = CreateFrame("Button", nil, t, "UIPanelButtonTemplate")
   t.done:SetSize(70, 22); t.done:SetPoint("LEFT", t.reset, "RIGHT", 6, 0); LOC.fix(t.done, "Done")
+  etip(t.done, "Done")
   -- 2.4.1, his: "when you hit done on edit, it returns you to the dhud menu"
   t.done:SetScript("OnClick", function() E.toMenu() end)
   -- 0.3.17 (Druid HUD 2.4.7): the list of other specs' icons, for the spec being edited (E.paintAdd)
   t.add = CreateFrame("Button", nil, t, "UIPanelButtonTemplate")
   t.add:SetSize(170, 22); t.add:SetPoint("TOPLEFT", 14, -92); LOC.fix(t.add, C.forms and "Add from other forms" or "Add from other specs")
+  etip(t.add, "Add")
   t.add:SetScript("OnClick", function() E.toggleAdd() end)
   -- Personal addition: turn the proc and passive-debuff bar horizontal or vertical.
   t.sideDir = CreateFrame("Button", nil, t, "UIPanelButtonTemplate")
   t.sideDir:SetSize(170, 22); t.sideDir:SetPoint("TOPLEFT", 190, -92)
+  etip(t.sideDir, "Proc bar")
   t.sideDir:SetScript("OnClick", function()
     db.sideDir = hud.sideDirNow() == "horizontal" and "vertical" or "horizontal"
     if E.refreshSideDir then E.refreshSideDir() end
@@ -7152,6 +7218,7 @@ function E.bar()
         end
       end)
       d.label = lb
+      etip(d, "Caster art"); etip(lb, "Caster art")
       return d
     end
     t.casterArt = dd("Caster art", 16, 150, { { "auto", "Auto (race)" }, { "nightelf", "Night Elf" }, { "tauren", "Tauren" },
@@ -7172,6 +7239,8 @@ function E.bar()
     if type(s.Low) == "table" then s.Low:SetText(fmt:format(lo)) end
     if type(s.High) == "table" then s.High:SetText(fmt:format(hi)) end
     s.cap, s.capFmt = c, cap
+    local capKey = type(cap) == "string" and (cap:match("^([^:]+)") or cap) or nil
+    etip(c, cmd, capKey); etip(s, cmd, capKey)
     s:SetScript("OnValueChanged", function(_, value, userInput)
       if not userInput then return end
       quietly(cmd .. " " .. math.floor(value / step + 0.5) * step)
@@ -7200,14 +7269,17 @@ function E.bar()
   t.nametags.label = t.nametags:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
   t.nametags.label:SetPoint("LEFT", t.nametags, "RIGHT", 2, 0)
   LOC.fix(t.nametags.label, "Nametags")
+  etip(t.nametags, "Nametags"); etip(t.nametags.label, "Nametags")
   t.nametags:SetScript("OnClick", function(self) quietly("nametags " .. (self:GetChecked() and "on" or "off")) end)
   -- 2.4.0, his: "a font dropdown with 7-10 px variable put it on the same row as the nametags check. it and
   -- "nametags" become gray when nametags is unchecked".
   t.nameSizeLabel = t:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
   t.nameSizeLabel:SetPoint("LEFT", t.nametags.label, "RIGHT", 24, 0); LOC.fix(t.nameSizeLabel, "Size")
+  etip(t.nameSizeLabel, "Size")
   t.nameSize = CreateFrame("DropdownButton", nil, t, "WowStyle1DropdownTemplate")
   t.nameSize:SetWidth(80)
   t.nameSize:SetPoint("LEFT", t.nameSizeLabel, "RIGHT", 8, 0)
+  etip(t.nameSize, "Size")
   t.nameSize:SetupMenu(function(_, root)
     for px = 7, 10 do
       root:CreateRadio(px .. " px", function(v) return hud.nameSize() == v end, function(v) quietly("namesize " .. v) end, px)
@@ -7343,9 +7415,12 @@ function E.addPanel()
   p.custBox:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
   p.custKind = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
   p.custKind:SetSize(150, 22)
+  E.tip(p.custKind, E.TIPS["Kind"], "Kind")
   p.custAdd = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
   p.custAdd:SetSize(50, 22)
   p.custAdd:SetText("Add")
+  E.tip(p.custBox, E.TIPS["Track a spell"], "Track a spell")
+  E.tip(p.custAdd, E.TIPS["Add icon"], "Add")
   p.custMsg = p:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
   p.custRows = {}
   p.custPick = 1
@@ -8447,6 +8522,211 @@ local function buildMenu()
   end
 
   local page, y   -- the page being built and its cursor
+  -- 0.2.34: every setting carries a hover tooltip that says what it does.
+  local TIPS = {
+    ["Show HUD always (off: only in combat)"] = "Show the HUD out of combat too. When off, the HUD appears only in combat.",
+    ["Fade when idle (auto with QuietHUD)"] = "Fade the HUD when you are idle. Auto follows QuietHUD.",
+    ["PallyPower assignments (auto)"] = "Use your PallyPower aura and blessing assignments for the paladin reminders.",
+    ["Track Clearcasting procs"] = "Show the Clearcasting tracker and its proc icon when Clearcasting is up.",
+    ["Shift cost marks on mana"] = "Show marks on the mana bar for the mana that shifting costs.",
+    ["Caster HUD"] = "Pick the caster display: Auto, Caster, Resto or Balance.",
+    ["Spec"] = "Pick the spec or form display. Auto follows your talents.",
+    ["Language"] = "Pick the language of the WildCHUD text.",
+    ["Theme"] = "Pick the look of the WildCHUD bars and icons.",
+    ["Combo points"] = "Pick the shape used for combo points.",
+    ["Animate Wildshape"] = "Animate the Wildshape theme when you change form.",
+    ["Floating combo points"] = "Show combo points above your target's nameplate.",
+    ["Green"] = "Use a green health bar. Off uses the red health color.",
+    ["Show Health Bar"] = "Show the health bar in every spec or form.",
+    ["Show Resource Bar"] = "Show the mana, rage or energy bar in every spec or form.",
+    ["Show form name"] = "Show your current form name above the bars.",
+    ["Show spec name"] = "Show your current spec name above the bars.",
+    ["Show Utility Row"] = "Show the extra row of utility spells.",
+    ["Proc and debuff bar"] = "Show the movable bar of short procs and talent-learned debuffs.",
+    ["Stance / aura bar"] = "Show the movable bar of stances, forms and auras you can click.",
+    ["Show minimap button"] = "Show the minimap button that opens this menu.",
+    ["Top row"] = "Click the icons in the top row to cast them.",
+    ["Bottom row"] = "Click the icons in the bottom row to cast them.",
+    ["Utility row"] = "Click the icons in the utility row to cast them.",
+    ["Lock"] = "Lock the HUD in place. When off, drag the HUD to move it.",
+    ["Edit"] = "Open edit mode to move the bars and rows, hide icons and change their layout.",
+    ["Export"] = "Copy a share code of your layout to the clipboard.",
+    ["Import"] = "Paste a share code to load a layout.",
+    ["Backup settings"] = "Copy a code of all your WildCHUD settings to the clipboard.",
+    ["Restore settings"] = "Paste a settings backup code to restore your settings.",
+    ["Reset all"] = "Reset every WildCHUD setting to its default value.",
+  }
+  local SWING_TIPS = {
+    ["Swing timer"] = "Turn the swing timer bars on or off.",
+    ["Main hand"] = "Main-hand swing bar: show or hide it here; the color button sets its bar color.",
+    ["Off hand"] = "Off-hand swing bar: show or hide it here; the color button sets its bar color.",
+    ["Ranged"] = "Ranged swing bar: show or hide it here; the color button sets its bar color. For hunters this is the Auto Shot bar; for mages, priests and warlocks it is the wand Shoot bar.",
+    ["Target"] = "Target swing bar: show or hide it here; the color button sets its bar color.",
+    ["Target off hand"] = "Show the target's off-hand swing bar when the target dual-wields.",
+    ["Left text"] = "Show the bar name on the left side of each swing bar.",
+    ["Right text"] = "Show the time remaining on the right side of each swing bar.",
+    ["Sparks"] = "Show the moving spark on the swing bars.",
+    ["Fill from empty"] = "Fill each swing bar from empty toward the next swing. Off drains the bar toward the swing.",
+    ["Border"] = "Show a border around the swing bars.",
+    ["Bar texture"] = "Bar texture used for the swing timer bars.",
+    ["Border style"] = "Border texture used when Border is on.",
+    ["Target off"] = "Color of the target's off-hand swing bar.",
+    ["Main text"] = "Text color of the main-hand swing bar.",
+    ["Off text"] = "Text color of the off-hand swing bar.",
+    ["Target text"] = "Text color of the target swing bar.",
+    ["Combined main/off bar"] = "Draw the off-hand swing on the main-hand bar with a second spark.",
+    ["Partial off-hand timer"] = "Let the off-hand bar keep moving at a partial rate while you are not attacking.",
+    ["One-handing"] = "Show the swing bar when you have one one-handed weapon.",
+    ["Dual-wielding"] = "Show both swing bars when you have two one-handed weapons.",
+    ["Two-handing"] = "Show the swing bar when you use a two-handed weapon.",
+    ["Swing error pushback"] = "Push the swing bar back when the game reports a range, facing or line of sight error.",
+    ["Fade when idle"] = "Hide the swing bars when you are idle out of combat.",
+    ["Queued colors"] = "Color the swing bar while a queued ability (Heroic Strike, Cleave, Maul or Raptor Strike) waits for the swing.",
+    ["Cleave colors"] = "Use separate colors for a queued Cleave.",
+    ["Advanced speed scaling"] = "Keep the swing bar smooth when your attack speed changes from haste or a parry.",
+    ["Font"] = "Font used for the swing timer text.",
+    ["Slam delay"] = "Show the Slam delay window at the end of the main-hand swing; the slider sets its length in milliseconds.",
+    ["Slam GCD spark"] = "Show a spark 1.5 seconds before the swing where a Slam global cooldown falls.",
+    ["Slam one-hand"] = "Also show Slam markers while one-handing.",
+    ["Slam marker"] = "Color of the Slam delay window and GCD spark.",
+    ["Seal twist marker"] = "Show a marker at the seal twist timing on the main-hand bar.",
+    ["Seal twist GCD marker"] = "Show a marker at the global cooldown timing on the main-hand bar.",
+    ["Twist"] = "Color of the seal twist marker.",
+    ["GCD"] = "Color of the seal twist global cooldown marker.",
+    ["One-bar mode"] = "Show the shot as one bar that fills from left to right over the full shot cycle.",
+    ["Show shot text"] = "Show the time remaining on the shot bar.",
+    ["Auto Shot delay timer"] = "Show the extra 0.5 second delay when Auto Shot fails to start, such as when you move.",
+    ["Shoot delay timer"] = "Show the extra 0.5 second delay when wand Shoot fails to start, such as when you move.",
+    ["Stand-still zone"] = "Show a zone at the end of the shot bar. Stand still inside the zone so Auto Shot or wand Shoot is not delayed.",
+    ["Shot cooldown"] = "Shot bar color while the shot is on cooldown.",
+    ["Shot cast"] = "Shot bar color while the shot is casting.",
+    ["Shot zone"] = "Color of the stand-still zone.",
+    ["Cast clip bar"] = "Show a small bar under the swing bars while you cast Steady Shot, Aimed Shot or Multi-Shot. It turns green when the cast finishes before the next Auto Shot and red when the cast delays Auto Shot.",
+    ["Cast color"] = "Base color of the cast clip bar when there is no verdict yet. The bar turns green when the cast is safe and red when it clips.",
+    ["Shield Block bar"] = "Show a small blue bar under the swing bars with the time left on your Shield Block.",
+    ["Shield Block"] = "Color of the Shield Block bar.",
+    ["Slice & Dice bar"] = "Show a small bar under the swing bars with the time left on your Slice and Dice. It flashes in the last 4 seconds.",
+    ["Slice & Dice"] = "Color of the Slice and Dice bar.",
+    ["Energy tick bar"] = "Show a small bar beside the main-hand bar that runs down to your next 2 second energy tick.",
+    ["Energy tick"] = "Color of the energy tick bar.",
+    ["Weave assist"] = "Show a marker on the main-hand bar where a spell cast fits before your next swing, and a moving spark while you cast a spell. The spark turns red when the cast delays the swing.",
+    ["Windfury ICD bar"] = "Show a small bar at the right end of the main-hand bar with the time left on your Windfury Weapon internal cooldown: red, orange, then green when ready.",
+    ["Maul colors"] = "Color the main-hand swing bar while Maul is queued.",
+    ["Raptor Strike colors"] = "Color the main-hand swing bar while Raptor Strike is queued.",
+    ["Maul"] = "Color of the main-hand swing bar while Maul is queued.",
+    ["Maul text"] = "Text color while Maul is queued.",
+    ["Raptor Strike"] = "Color of the main-hand swing bar while Raptor Strike is queued.",
+    ["Raptor text"] = "Text color while Raptor Strike is queued.",
+    ["Heroic main"] = "Color of the main-hand swing bar while Heroic Strike is queued.",
+    ["Heroic off"] = "Color of the off-hand swing bar while Heroic Strike is queued.",
+    ["Cleave main"] = "Color of the main-hand swing bar while Cleave is queued.",
+    ["Cleave off"] = "Color of the off-hand swing bar while Cleave is queued.",
+    ["Queued text"] = "Text color while Heroic Strike is queued.",
+    ["Cleave text"] = "Text color while Cleave is queued.",
+  }
+  local CAST_TIPS = {
+    ["Cast bar"] = "Turn the cast bars on or off.",
+    ["Target"] = "Show your target's cast bar.",
+    ["Focus"] = "Show your focus target's cast bar; the color button sets its bar color.",
+    ["Pet"] = "Show your pet's cast bar; the color button sets its bar color.",
+    ["Icon"] = "Show the spell icon beside the cast bar.",
+    ["Hide Blizzard bars"] = "Hide Blizzard's own cast bars while WildCHUD's cast bars are on.",
+    ["Spark"] = "Show the moving spark on the cast bar.",
+    ["Rainbow"] = "Cycle the cast bar through rainbow colors.",
+    ["Shield"] = "Show a shield around casts that cannot be interrupted.",
+    ["Class color"] = "Color your own cast bar with your class color.",
+    ["Show tenths"] = "Show the cast timer with one decimal place.",
+    ["Cut long names"] = "Shorten long spell names so they fit inside the cast bar.",
+    ["Icon matches bar height"] = "Make the cast bar icon square, as tall as the bar.",
+    ["Channel ticks"] = "Show tick marks on channeled spells.",
+    ["Hide timer while channeling"] = "Hide the cast timer while you are channeling.",
+    ["Show pushback"] = "Show a mark and the time lost when a cast is pushed back.",
+    ["Show cast target"] = "Show the name of the unit the cast is aimed at.",
+    ["Highlight casts at you"] = "Highlight enemy casts that target you.",
+    ["Flash interrupted / failed"] = "Flash the bar when a cast is interrupted or fails.",
+    ["Flash success"] = "Flash the bar when a cast succeeds.",
+    ["Success icon"] = "Show the spell icon when a cast succeeds.",
+    ["Latency zone"] = "Show the latency zone at the end of your cast bar.",
+    ["Spell school colors"] = "Color each cast bar by the spell's school.",
+    ["Change texture by school"] = "Use a different bar texture for each spell school.",
+    ["Bar texture"] = "Bar texture used for the cast bars.",
+    ["Icon side"] = "Side of the cast bar where the icon is shown.",
+    ["Timer format"] = "How the cast timer is written.",
+    ["Font"] = "Font used for the cast bar text.",
+    ["Background"] = "Color of the cast bar background.",
+    ["Your cast"] = "Color of your own cast bar.",
+    ["Target/Focus"] = "Color of your target's cast bar.",
+    ["Can't interrupt"] = "Color of casts that cannot be interrupted.",
+    ["Text"] = "Color of the cast bar text.",
+    ["Tick"] = "Color of the channel tick marks.",
+    ["Important"] = "Color of important casts that are not aimed at you.",
+    ["Queue"] = "Color of the queue window at the end of the cast bar.",
+    ["Latency"] = "Color of the latency zone.",
+    ["Success"] = "Color of the success flash.",
+    ["Physical"] = "Color of Physical school casts when Spell school colors is on.",
+    ["Holy"] = "Color of Holy school casts when Spell school colors is on.",
+    ["Fire"] = "Color of Fire school casts when Spell school colors is on.",
+    ["Nature"] = "Color of Nature school casts when Spell school colors is on.",
+    ["Frost"] = "Color of Frost school casts when Spell school colors is on.",
+    ["Shadow"] = "Color of Shadow school casts when Spell school colors is on.",
+    ["Arcane"] = "Color of Arcane school casts when Spell school colors is on.",
+  }
+  local SLIDER_TIPS = {
+    scale = "Size of the whole HUD.",
+    vertical = "Vertical spacing between the HUD rows: 0% is tight, 100% is the stock spacing.",
+    ["gap top"] = "Space between the icons in the top row.",
+    ["gap bottom"] = "Space between the icons in the bottom row.",
+    ["gap util"] = "Space between the icons in the utility row.",
+    opacity = "Opacity of the HUD, as a percent.",
+    swingwidth = "Width of the swing timer bars.",
+    swingheight = "Height of the swing timer bars.",
+    swinggap = "Space between the swing timer bars.",
+    swingfont = "Font size of the swing timer text.",
+    swingopacity = "Opacity of the swing timer bars, as a percent.",
+    swingbackalpha = "Opacity of the dark background behind the swing bars.",
+    swingtargetwidth = "Width of the target swing bar.",
+    swingtargetheight = "Height of the target swing bar.",
+    swingtargetfont = "Font size of the target swing bar text.",
+    swingtargetalpha = "Opacity of the target swing bar.",
+    swingslamdelay = "Length of the Slam delay window at the end of the main-hand swing, in milliseconds.",
+    swingpaloff = "How far the paladin markers extend above and below the bar.",
+    swingcombatalpha = "Opacity of the swing bars while in combat.",
+    swingooc = "Opacity of the swing bars out of combat.",
+    castwidth = "Width of the cast bars.",
+    castheight = "Height of the cast bars.",
+    casttext = "Font size of the cast bar text.",
+    casticonwidth = "Width of the cast bar icon.",
+    casticonheight = "Height of the cast bar icon.",
+    casticonx = "Horizontal offset of the cast bar icon.",
+    casticony = "Vertical offset of the cast bar icon.",
+    castopacity = "Opacity of the cast bars, as a percent.",
+    castcombatalpha = "Opacity of the cast bars while in combat.",
+    castqueue = "How long before the end of a cast the bar changes to the queue color.",
+  }
+  local tips = TIPS
+  local function tipText(key)
+    if type(key) ~= "string" then return nil end
+    local t = SLIDER_TIPS[key] or tips[key] or TIPS[key] or SWING_TIPS[key] or CAST_TIPS[key]
+    if t then return t end
+    local school = key:match("^(%a+) texture$")
+    if school then return "Texture used for " .. school:lower() .. " casts when Change texture by school is on." end
+  end
+  local function tipOn(frame, key, title)
+    local tip = tipText(key)
+    if not frame or not tip then return end
+    if frame.SetMotionScriptsWhileDisabled then frame:SetMotionScriptsWhileDisabled(true) end
+    frame:SetScript("OnEnter", function(self)
+      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+      if title and title ~= "" then
+        GameTooltip:AddLine(T(title), 1, 1, 1)
+        GameTooltip:AddLine(T(tip), 0.9, 0.9, 0.9, 1, true)
+      else
+        GameTooltip:SetText(T(tip), 1, 1, 1, 1, true)
+      end
+      GameTooltip:Show()
+    end)
+    frame:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  end
   local function heading(text)
     local h = page:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     h:SetPoint("TOPLEFT", page, "TOPLEFT", 18, y)
@@ -8462,6 +8742,7 @@ local function buildMenu()
     c.label:SetPoint("LEFT", c, "RIGHT", 4, 0)
     LOC.fix(c.label, text)
     c:SetScript("OnClick", function(self) onClick(self:GetChecked() and true or false) end)
+    tipOn(c, text); tipOn(c.label, text)
     if not x then y = y - 26 end
     return c
   end
@@ -8479,6 +8760,7 @@ local function buildMenu()
       end
     end)
     dd.label = l
+    tipOn(dd, text); tipOn(l, text)
     y = y - 32
     return dd
   end
@@ -8488,6 +8770,7 @@ local function buildMenu()
     b:SetPoint("TOP", page, "TOP", 0, y)
     LOC.fix(b, text)
     b:SetScript("OnClick", onClick)
+    tipOn(b, text, text)
     y = y - 28
     return b
   end
@@ -8507,6 +8790,7 @@ local function buildMenu()
     b.label = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     b.label:SetPoint("LEFT", b, "RIGHT", 4, 0)
     LOC.fix(b.label, text)
+    tipOn(b, text, text); tipOn(b.label, text, text)
     function b.paint()
       local c = type(db[key]) == "table" and db[key] or def
       b:SetBackdropColor(c[1] or 1, c[2] or 1, c[3] or 1, alpha and (c[4] or 1) or 1)
@@ -8528,7 +8812,8 @@ local function buildMenu()
             or (OpacitySliderFrame and 1 - OpacitySliderFrame:GetValue())) or 1
         end
         db[key] = { nr, ng, nb, na or 1 }
-        b.paint()
+        -- Repaint every swatch: two controls can share one color key (hunter Ranged and Shot cooldown).
+        for _, cb in ipairs(m.colorBtns or {}) do cb.paint() end
         styleRefresh()
       end
       local prev = { r = r, g = g, b = bb, a = a }
@@ -8584,6 +8869,8 @@ local function buildMenu()
     GameTooltip:Show()
   end)
   m.compact:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  m.compact.label:SetScript("OnEnter", m.compact:GetScript("OnEnter"))
+  m.compact.label:SetScript("OnLeave", function() GameTooltip:Hide() end)
   -- 2026-11-29 [B]: the resource bar in every spec (the same /chud power; edit mode hides it in one spec)
   m.power = check("Show Resource Bar", function(v) quietly("power " .. (v and "on" or "off")) end)
   m.formName = check(C.forms and "Show form name" or "Show spec name", function(v) quietly("formname " .. (v and "on" or "off")) end)
@@ -8595,6 +8882,8 @@ local function buildMenu()
     GameTooltip:Show()
   end)
   m.energyAll:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  m.energyAll.label:SetScript("OnEnter", m.energyAll:GetScript("OnEnter"))
+  m.energyAll.label:SetScript("OnLeave", function() GameTooltip:Hide() end)
   m.shiftMarks = check("Shift cost marks on mana", function(v) quietly("shiftmarks " .. (v and "on" or "off")) end)
   end
   -- 0.3.0: the utility row, every spec (the same /chud utility; edit mode hides it in one spec)
@@ -8625,13 +8914,20 @@ local function buildMenu()
   -- 2.4.1, his: "lets invert unlock to lock. so its checked by default". Unticked = drag the HUD.
   m.lockBox = check("Lock", function(v) quietly(v and "lock" or "unlock") end)
   if m.lockBox.SetMotionScriptsWhileDisabled then m.lockBox:SetMotionScriptsWhileDisabled(true) end   -- tooltip on the greyed box
-  m.lockBox:SetScript("OnEnter", function(self)
-    if not hud.hasEditLayout() then return end
+  local function lockTip(self)
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-    GameTooltip:SetText(T(hud.EDIT_LAYOUT_MSG), 1, 1, 1, 1, true)
+    if hud.hasEditLayout() then
+      GameTooltip:SetText(T(hud.EDIT_LAYOUT_MSG), 1, 1, 1, 1, true)
+    else
+      GameTooltip:AddLine(T("Lock"), 1, 1, 1)
+      GameTooltip:AddLine(T(TIPS["Lock"]), 0.9, 0.9, 0.9, 1, true)
+    end
     GameTooltip:Show()
-  end)
+  end
+  m.lockBox:SetScript("OnEnter", lockTip)
+  m.lockBox.label:SetScript("OnEnter", lockTip)
   m.lockBox:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  m.lockBox.label:SetScript("OnLeave", function() GameTooltip:Hide() end)
   y = y - 6
   -- 2.4.1, his: "we mirror the scale and icon spacing in the main /dhud menu and the edit feature". The same
   -- commands as edit mode's sliders, so either one moves the other (refreshMenu reads both back).
@@ -8650,6 +8946,9 @@ local function buildMenu()
     if type(s.Low) == "table" then s.Low:SetText(fmt:format(lo)) end
     if type(s.High) == "table" then s.High:SetText(fmt:format(hi)) end
     s.cap, s.capFmt = c, cap
+    local capKey = type(cap) == "string" and (cap:match("^([^:]+)") or cap) or nil
+    local tipKey = (SLIDER_TIPS[cmd] and cmd) or capKey
+    tipOn(c, tipKey, capKey); tipOn(s, tipKey, capKey)
     s:SetScript("OnValueChanged", function(_, value, userInput)
       if not userInput then return end
       quietly(cmd .. " " .. math.floor(value / step + 0.5) * step)
@@ -8727,6 +9026,10 @@ local function buildMenu()
   -- WildCHUD 0.2.32: swing timer and cast bar settings live on separate wider tabs.
   local mainPage, mainY = page, y
   page, y = m.scrollSwingChild, -6
+  tips = SWING_TIPS
+  -- 0.2.35: Hunters and wand users (Mage, Priest, Warlock) share the shot bar on the Ranged row.
+  local shotClass = CLASS == "HUNTER" or CLASS == "MAGE" or CLASS == "PRIEST" or CLASS == "WARLOCK"
+  local forever = type(C_SwingTimer) == "table"
   heading("Swing timer")
   m.swing = check("Swing timer", function(v) quietly("swing " .. (v and "on" or "off")) end)
   m.swingMain = check("Main hand", function(v) quietly("swing main " .. (v and "on" or "off")) end, 16)
@@ -8760,7 +9063,7 @@ local function buildMenu()
   colorButton("Main hand", "swingColorMain", { 0.1, 0.1, 0.9, 1 }, false, 16)
   colorButton("Off hand", "swingColorOff", { 0.1, 0.1, 0.9, 1 }, false, 160)
   y = y - 26
-  colorButton("Ranged", "swingColorRanged", { 0.95, 0.95, 0.95, 1 }, false, 16)
+  colorButton("Ranged", shotClass and "swingColorHunterCooldown" or "swingColorRanged", { 0.95, 0.95, 0.95, 1 }, false, 16)
   colorButton("Target", "swingColorTarget", { 0.8, 0.1, 0.1, 1 }, false, 160)
   y = y - 26
   colorButton("Target off", "swingColorTargetOff", { 0.8, 0.1, 0.1, 1 }, false, 16)
@@ -8782,10 +9085,14 @@ local function buildMenu()
   m.swingErrorPushback = check("Swing error pushback", function(v) styleFlag("swingErrorPushback", v) end, 220)
   y = y - 26
   m.swingFadeIdle = check("Fade when idle", function(v) styleFlag("swingFadeIdle", v) end, 16)
-  m.swingQueuedColors = check("Queued colors", function(v) styleFlag("swingQueuedColors", v) end, 220)
+  -- 0.2.34: only the classes with a queued-attack ability see its settings. The Warrior has two
+  -- (Heroic Strike and Cleave), so it keeps a master switch; Maul and Raptor Strike each have one toggle.
+  if CLASS == "WARRIOR" then
+    m.swingQueuedColors = check("Queued colors", function(v) styleFlag("swingQueuedColors", v) end, 16)
+    m.swingCleaveColors = check("Cleave colors", function(v) styleFlag("swingCleaveColors", v) end, 220)
+  end
   y = y - 26
-  m.swingCleaveColors = check("Cleave colors", function(v) styleFlag("swingCleaveColors", v) end, 16)
-  m.swingAdvanced = check("Advanced speed scaling", function(v) styleFlag("swingAdvancedScaling", v) end, 220)
+  m.swingAdvanced = check("Advanced speed scaling", function(v) styleFlag("swingAdvancedScaling", v) end, 16)
   y = y - 26
   m.swingInCombatAlpha = slider(0, 100, 5, "swingcombatalpha", "%d%%", "In combat: %d%%", 0)
   m.swingOocAlpha = slider(0, 100, 5, "swingooc", "%d%%", "Out of combat: %d%%", 1)
@@ -8802,44 +9109,106 @@ local function buildMenu()
   m.swingTa = slider(15, 100, 5, "swingtargetalpha", "%d%%", "Target opacity: %d%%", 1)
   y = y - 50
 
-  heading("Warrior swing markers")
-  m.swingSlamBar = check("Slam delay", function(v) styleFlag("swingSlamBar", v) end)
-  m.swingSlamGCD = check("Slam GCD spark", function(v) styleFlag("swingSlamGCD", v) end, 160)
-  y = y - 26
-  m.swingSlamOne = check("Slam one-hand", function(v) styleFlag("swingSlamOneHand", v and true or nil) end, 16)
-  colorButton("Slam marker", "swingColorSlam", { 0.9, 0.15, 0.05, 1 }, false, 160)
-  y = y - 26
-  m.swingSlamMs = slider(20, 500, 5, "swingslamdelay", "%d", "Slam delay: %d ms", 0)
-  m.swingPalaOffset = slider(0, 30, 1, "swingpaloff", "%d", "Paladin marker offset: %d", 1)
-  y = y - 50
+  -- 0.2.35: Shot bar settings: Hunter Auto Shot, or the wand Shoot bar for Mage, Priest and Warlock.
+  if shotClass then
+    heading(CLASS == "HUNTER" and "Hunter shot bar" or "Wand shot bar")
+    m.swingHunterOneBar = check("One-bar mode", function(v) styleFlag("swingHunterOneBar", v) end, 16)
+    m.swingHunterText = check("Show shot text", function(v) styleFlag("swingHunterText", v) end, 160)
+    y = y - 26
+    m.swingHunterDelay = check(CLASS == "HUNTER" and "Auto Shot delay timer" or "Shoot delay timer", function(v) styleFlag("swingHunterDelay", v) end, 16)
+    m.swingHunterZone = check("Stand-still zone", function(v) styleFlag("swingHunterZone", v) end, 190)
+    y = y - 26
+    colorButton("Shot cooldown", "swingColorHunterCooldown", { 0.95, 0.95, 0.95, 1 }, false, 16)
+    colorButton("Shot cast", "swingColorHunterCast", { 0.85, 0.15, 0.1, 1 }, false, 140)
+    colorButton("Shot zone", "swingColorHunterZone", { 0.95, 0.2, 0.15, 1 }, false, 264)
+    y = y - 26
+    if CLASS == "HUNTER" then
+      m.swingHunterCast = check("Cast clip bar", function(v) styleFlag("swingHunterCast", v) end, 16)
+      y = y - 26
+      colorButton("Cast color", "swingColorClipBase", { 0.35, 0.65, 0.95, 1 }, false, 16)
+      y = y - 26
+    end
+  end
 
-  heading("Paladin swing markers")
-  m.swingPalaTwist = check("Seal twist marker", function(v) styleFlag("swingPalaTwist", v) end)
-  m.swingPalaGCD = check("Seal twist GCD marker", function(v) styleFlag("swingPalaGCD", v) end, 220)
-  y = y - 26
-  colorButton("Twist", "swingColorPalaTwist", { 1, 0.996, 0.722, 1 }, false, 16)
-  colorButton("GCD", "swingColorPalaGCD", { 1, 0, 0, 0.8 }, true, 220)
-  y = y - 26
+  if CLASS == "WARRIOR" then
+    heading("Warrior swing markers")
+    m.swingSlamBar = check("Slam delay", function(v) styleFlag("swingSlamBar", v) end)
+    m.swingSlamGCD = check("Slam GCD spark", function(v) styleFlag("swingSlamGCD", v) end, 160)
+    y = y - 26
+    m.swingSlamOne = check("Slam one-hand", function(v) styleFlag("swingSlamOneHand", v and true or nil) end, 16)
+    colorButton("Slam marker", "swingColorSlam", { 0.9, 0.15, 0.05, 1 }, false, 160)
+    y = y - 26
+    m.swingSlamMs = slider(20, 500, 5, "swingslamdelay", "%d", "Slam delay: %d ms", 0)
+    y = y - 50
+    m.swingShieldBlock = check("Shield Block bar", function(v) styleFlag("swingShieldBlock", v) end, 16)
+    colorButton("Shield Block", "swingColorShieldBlock", { 0.2, 0.55, 1.0, 0.9 }, true, 180)
+    y = y - 26
+  end
 
-  heading("Queued ability colors")
-  colorButton("Heroic main", "swingColorQueueMH", { 0.9, 0.6, 0.1, 1 }, false, 16)
-  colorButton("Heroic off", "swingColorQueueOH", { 0.9, 0.6, 0.1, 1 }, false, 220)
-  y = y - 26
-  colorButton("Cleave main", "swingColorCleaveMH", { 0.1, 0.8, 0.2, 1 }, false, 16)
-  colorButton("Cleave off", "swingColorCleaveOH", { 0.1, 0.8, 0.2, 1 }, false, 220)
-  y = y - 26
-  colorButton("Maul", "swingColorMaul", { 0.67, 0.47, 0.47, 1 }, false, 16)
-  colorButton("Raptor Strike", "swingColorRaptor", { 0.67, 0.83, 0.45, 1 }, false, 220)
-  y = y - 26
-  colorButton("Queued text", "swingColorQueueText", { 1, 1, 1, 1 }, true, 16)
-  colorButton("Cleave text", "swingColorCleaveText", { 1, 1, 1, 1 }, true, 220)
-  y = y - 26
-  colorButton("Maul text", "swingColorMaulText", { 1, 1, 1, 1 }, true, 16)
-  colorButton("Raptor text", "swingColorRaptorText", { 1, 1, 1, 1 }, true, 220)
-  y = y - 26
+  if CLASS == "PALADIN" then
+    heading("Paladin swing markers")
+    m.swingPalaTwist = check("Seal twist marker", function(v) styleFlag("swingPalaTwist", v) end)
+    m.swingPalaGCD = check("Seal twist GCD marker", function(v) styleFlag("swingPalaGCD", v) end, 220)
+    y = y - 26
+    colorButton("Twist", "swingColorPalaTwist", { 1, 0.996, 0.722, 1 }, false, 16)
+    colorButton("GCD", "swingColorPalaGCD", { 1, 0, 0, 0.8 }, true, 220)
+    y = y - 26
+    m.swingPalaOffset = slider(0, 30, 1, "swingpaloff", "%d", "Paladin marker offset: %d", 0)
+    y = y - 50
+  end
+
+  if CLASS == "ROGUE" then
+    heading("Rogue helper bars")
+    m.swingSliceDice = check("Slice & Dice bar", function(v) styleFlag("swingSliceDice", v) end, 16)
+    if not forever then m.swingEnergyTick = check("Energy tick bar", function(v) styleFlag("swingEnergyTick", v) end, 200) end
+    y = y - 26
+    colorButton("Slice & Dice", "swingColorSlice", { 0.95, 0.82, 0.22, 0.95 }, true, 16)
+    if not forever then colorButton("Energy tick", "swingColorEnergyTick", { 1.0, 0.82, 0.18, 1 }, true, 180) end
+    y = y - 26
+  end
+
+  if CLASS == "DRUID" and not forever then
+    heading("Druid helper bars")
+    m.swingEnergyTick = check("Energy tick bar", function(v) styleFlag("swingEnergyTick", v) end, 16)
+    colorButton("Energy tick", "swingColorEnergyTick", { 1.0, 0.82, 0.18, 1 }, true, 180)
+    y = y - 26
+  end
+
+  if CLASS == "SHAMAN" then
+    heading("Shaman weave assist")
+    m.swingWeave = check("Weave assist", function(v) styleFlag("swingWeave", v) end, 16)
+    m.swingWindfury = check("Windfury ICD bar", function(v) styleFlag("swingWindfury", v) end, 160)
+    y = y - 26
+  end
+
+  if CLASS == "WARRIOR" then
+    heading("Queued ability colors")
+    colorButton("Heroic main", "swingColorQueueMH", { 0.9, 0.6, 0.1, 1 }, false, 16)
+    colorButton("Heroic off", "swingColorQueueOH", { 0.9, 0.6, 0.1, 1 }, false, 220)
+    y = y - 26
+    colorButton("Cleave main", "swingColorCleaveMH", { 0.1, 0.8, 0.2, 1 }, false, 16)
+    colorButton("Cleave off", "swingColorCleaveOH", { 0.1, 0.8, 0.2, 1 }, false, 220)
+    y = y - 26
+    colorButton("Queued text", "swingColorQueueText", { 1, 1, 1, 1 }, true, 16)
+    colorButton("Cleave text", "swingColorCleaveText", { 1, 1, 1, 1 }, true, 220)
+    y = y - 26
+  elseif CLASS == "DRUID" then
+    heading("Maul queuing")
+    m.swingMaulColors = check("Maul colors", function(v) styleFlag("swingMaulColors", v) end)
+    colorButton("Maul", "swingColorMaul", { 0.67, 0.47, 0.47, 1 }, false, 16)
+    colorButton("Maul text", "swingColorMaulText", { 1, 1, 1, 1 }, true, 220)
+    y = y - 26
+  elseif CLASS == "HUNTER" then
+    heading("Raptor Strike queuing")
+    m.swingRaptorColors = check("Raptor Strike colors", function(v) styleFlag("swingRaptorColors", v) end)
+    colorButton("Raptor Strike", "swingColorRaptor", { 0.67, 0.83, 0.45, 1 }, false, 16)
+    colorButton("Raptor text", "swingColorRaptorText", { 1, 1, 1, 1 }, true, 220)
+    y = y - 26
+  end
 
   m.scrollSwingChild:SetHeight(math.max(10, -y + 14))
   page, y = m.scrollCastChild, -6
+  tips = CAST_TIPS
   heading("Cast bar")
   m.castBar = check("Cast bar", function(v) quietly("castbar " .. (v and "on" or "off")) end)
   m.castTarget = check("Target", function(v) quietly("castbar target " .. (v and "on" or "off")) end, 16)
@@ -8940,6 +9309,7 @@ local function buildMenu()
 
   m.scrollCastChild:SetHeight(math.max(10, -y + 14))
   page, y = mainPage, mainY
+  tips = TIPS
 
   -- 2.4.0, his: "couldnt we just put layout in general and look in edit" and "edit just needs to be a tiny bar
   -- that says edit". One page, no tabs: the Look settings live in edit mode's bar now.
@@ -8949,6 +9319,7 @@ local function buildMenu()
   m.edit:SetPoint("TOP", page, "TOP", -58, y)
   LOC.fix(m.edit, "Edit")
   m.edit:SetScript("OnClick", function() hud.edit.start() end)
+  tipOn(m.edit, "Edit", "Edit")
   -- Personal addition: the keybind mode button, beside Edit.
   m.bind = CreateFrame("Button", nil, page, "UIPanelButtonTemplate")
   m.bind:SetSize(108, 22)
@@ -8968,22 +9339,26 @@ local function buildMenu()
   m.export:SetPoint("TOPLEFT", page, "TOPLEFT", 18, y)
   LOC.fix(m.export, "Export")
   m.export:SetScript("OnClick", function() hud.share.dialog("export") end)
+  tipOn(m.export, "Export", "Export")
   m.import = CreateFrame("Button", nil, page, "UIPanelButtonTemplate")
   m.import:SetSize(122, 22)
   m.import:SetPoint("TOPRIGHT", page, "TOPRIGHT", -18, y)
   LOC.fix(m.import, "Import")
   m.import:SetScript("OnClick", function() hud.share.dialog("import") end)
+  tipOn(m.import, "Import", "Import")
   y = y - 30
   m.backup = CreateFrame("Button", nil, page, "UIPanelButtonTemplate")
   m.backup:SetSize(122, 22)
   m.backup:SetPoint("TOPLEFT", page, "TOPLEFT", 18, y)
   LOC.fix(m.backup, "Backup settings")
   m.backup:SetScript("OnClick", function() hud.share.dialog("backup") end)
+  tipOn(m.backup, "Backup settings", "Backup settings")
   m.restore = CreateFrame("Button", nil, page, "UIPanelButtonTemplate")
   m.restore:SetSize(122, 22)
   m.restore:SetPoint("TOPRIGHT", page, "TOPRIGHT", -18, y)
   LOC.fix(m.restore, "Restore settings")
   m.restore:SetScript("OnClick", function() hud.share.dialog("restore") end)
+  tipOn(m.restore, "Restore settings", "Restore settings")
   y = y - 28
 
   -- 2.4.0, his: "the test feature is also accomplished in edit so that button can be removed. the command
@@ -9005,6 +9380,7 @@ local function buildMenu()
     StaticPopupDialogs["WildCHUD_RESET_ALL"].text = T("Reset everything in WildCHUD?")   -- 2.4.10: in the language of the moment
     StaticPopup_Show("WildCHUD_RESET_ALL")
   end)
+  tipOn(reset, "Reset all", "Reset all")
   m.reset = reset
 
   m.scrollChild:SetHeight(math.max(10, -y + 14))
@@ -9088,6 +9464,18 @@ refreshMenu = function()
   if menu.swingFadeIdle then menu.swingFadeIdle:SetChecked(db.swingFadeIdle == true) end
   if menu.swingQueuedColors then menu.swingQueuedColors:SetChecked(db.swingQueuedColors ~= false) end
   if menu.swingCleaveColors then menu.swingCleaveColors:SetChecked(db.swingCleaveColors ~= false) end
+  if menu.swingHunterOneBar then menu.swingHunterOneBar:SetChecked(db.swingHunterOneBar == true) end
+  if menu.swingHunterText then menu.swingHunterText:SetChecked(db.swingHunterText ~= false) end
+  if menu.swingHunterDelay then menu.swingHunterDelay:SetChecked(db.swingHunterDelay ~= false) end
+  if menu.swingHunterZone then menu.swingHunterZone:SetChecked(db.swingHunterZone ~= false) end
+  if menu.swingHunterCast then menu.swingHunterCast:SetChecked(db.swingHunterCast ~= false) end
+  if menu.swingShieldBlock then menu.swingShieldBlock:SetChecked(db.swingShieldBlock ~= false) end
+  if menu.swingSliceDice then menu.swingSliceDice:SetChecked(db.swingSliceDice ~= false) end
+  if menu.swingEnergyTick then menu.swingEnergyTick:SetChecked(db.swingEnergyTick ~= false) end
+  if menu.swingWeave then menu.swingWeave:SetChecked(db.swingWeave ~= false) end
+  if menu.swingWindfury then menu.swingWindfury:SetChecked(db.swingWindfury ~= false) end
+  if menu.swingMaulColors then menu.swingMaulColors:SetChecked(db.swingMaulColors ~= false) end
+  if menu.swingRaptorColors then menu.swingRaptorColors:SetChecked(db.swingRaptorColors ~= false) end
   if menu.swingAdvanced then menu.swingAdvanced:SetChecked(db.swingAdvancedScaling ~= false) end
   if menu.swingEnableOne then menu.swingEnableOne:SetChecked(db.swingEnableOne ~= false) end
   if menu.swingEnableDual then menu.swingEnableDual:SetChecked(db.swingEnableDual ~= false) end

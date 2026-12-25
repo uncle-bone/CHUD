@@ -99,6 +99,8 @@ local MODES = {
       { kind = "cd", name = "Primal Bite", short = "Bite" },
       { kind = "active", name = "Enrage" }, { kind = "debuffcd", name = "Bash" },
       { kind = "debuff", name = "Demoralizing Roar", short = "Demo" },   -- 2.1.20 labels: his picks
+      -- Bear Form can proc Clearcasting too (Omen of Clarity); every other form had this slot, bear did not.
+      { kind = "buff", name = "Clearcasting", fitOwn = true, ccIcon = true, icon = "Interface\\Icons\\Spell_Shadow_ManaBurn" },
     },
     -- 2.1.24, his order for bear: "Mark Thorns AoE Regen Berserk Rage Grasp Omen".
     long = {
@@ -249,7 +251,7 @@ C.SELF_ONLY = { ["Tiger's Fury"] = true, ["Enrage"] = true, ["Frenzied Regenerat
 -- wow_cn_beta 1.60.1.70235, SpellEffect). Omen of Clarity (16864) triggers Clearcasting 16870;
 -- Nature's Grace the talent (16880) triggers the buff 16886. Eclipse's buff, not the talent
 -- (408248): 408255, the one his own game recorded (auraIDs, 2026-10-06). IDs read in game join them.
-C.procIDs = { ["Clearcasting"] = { 16870 }, ["Nature's Grace"] = { 16886 }, ["Eclipse"] = { 408255 } }
+C.procIDs = { ["Clearcasting"] = { 16870, 135700 }, ["Nature's Grace"] = { 16886 }, ["Eclipse"] = { 408255 } }
 
 -- 2.2.1: icons by file ID, for spells this character hasn't learned: the client gives a
 -- spell's texture by name only once it is known, so the Test (which shows every slot) drew
